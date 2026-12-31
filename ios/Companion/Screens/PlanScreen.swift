@@ -173,8 +173,10 @@ import SwiftUI
     }
     private func go() async {
         Haptic.success()
-        if let plan = store.plan, !store.isToday(plan.day) { withAnimation(.settle) { ending = .set } }
-        else { await start() }
+        if let plan = store.plan, !store.isToday(plan.day) {
+            withAnimation(.settle) { ending = .set }
+            await store.confirmPicks()
+        } else { await start() }
     }
     private func start() async {
         await store.acceptPlan()
