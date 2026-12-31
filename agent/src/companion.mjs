@@ -12,18 +12,19 @@ import { nextWindow, weekdayName, weekdayOf, clock, local, iso, hhmm, toHours, l
 
 export const sessionNow = s => new Date(Date.now() + s.clockOffset);
 
-function context(s, now, { send, recall, extra = [], ...more }) {
+function context(s, now, { send, recall, trace, extra = [], ...more }) {
   const sig = s.signals, tz = s.timezone;
   return { sig, tz, now, name: s.name, lat: s.lat, lon: s.lon, patterns: compareWeekdays(sig, now, tz), findings: new Map(), shown: new Set(), avoid: toAvoid(sig),
-    songs: [], memories: [], asks: s.asks, newId, step: pacer(send), words: () => [...ownWords(sig), ...extra],
+    songs: [], memories: [], asks: s.asks, newId, trace, step: pacer(send), words: () => [...ownWords(sig), ...extra],
     recall: async (all, q) => recall ? recall.search(s.id, all, q) : { found: similarLocally(all, q, 3) }, ...more };
 }
 const danger = send => { send({ type: 'safety', text: SAFETY_TEXT }); return null; };
+const kept = { source: 'memory', title: 'Kept this moment', detail: 'You can remove it any time' };
 const pick = (tools, names) => Object.fromEntries(names.map(n => [n, tools[n]]));
 const slow = { source: 'thinking', title: 'Finished with my built-in rules', detail: 'Same data, same checks' };
 
 export function createCompanion({ store, model, recall, voice, getSky }) {
-  const shared = send => ({ send, recall, getSky });
+  const shared = send => ({ send, recall, getSky, trace: store.trace });
 
   /** Finds the pattern. told: { text, weekday, part } when the person corrected us. */
   async function understand(id, send, { told, signal } = {}) {
@@ -37,10 +38,9 @@ export function createCompanion({ store, model, recall, voice, getSky }) {
       return null;
     }
     await ctx.step({ source: 'thinking', title: 'Reading only what you shared', detail: `${s.signals.messages.length} messages, ${s.signals.sleep.length} nights, ${s.signals.journal.length + s.signals.notes.length} entries` });
-    const task = `Find when ${s.name || 'this person'}'s hard moments come back and why. They said this is about: ${JSON.stringify(s.topic)}. Today is ${weekdayName(local(now, s.timezone).weekday)}.
-First turn: call all of ${Object.keys(READING).join(', ')} together. Second turn: submit_insight, using the top ranked weekday and its hours.${
+    const task = `Find when ${s.name || 'this person'}'s hard moments come back and why. They said this is about: ${JSON.stringify(s.topic)}. Today is ${weekdayName(local(now, s.timezone).weekday)}.${
   told ? `\nThey looked at the last insight (${JSON.stringify(s.insight?.headline)}) and corrected it: ${JSON.stringify(told.text)}. Believe them. Change the insight to fit, cite finding "told" with a quote from that correction, and do not repeat what they said was wrong.` : ''}`;
-    const end = await loop({ model, task, tools: { ...READING, submit_insight: SUBMIT_INSIGHT }, first: Object.keys(READING), ctx, finished: () => ctx.insight, signal });
+    const end = await loop({ model, task, finish: 'Call submit_insight, using the top ranked weekday and its hours unless they corrected you.', tools: { ...READING, submit_insight: SUBMIT_INSIGHT }, first: Object.keys(READING), ctx, finished: () => ctx.insight, signal });
     if (end === 'danger') return danger(send);
     if (!ctx.insight && !signal?.aborted) { await ctx.step(slow); await insightByRules(ctx); }
     if (!ctx.insight || !store.updateSession(id, x => { x.insight = ctx.insight; })) { send({ type: 'error', message: "I couldn't put that together. Try once more?" }); return null; }
@@ -84,9 +84,8 @@ First turn: call all of ${Object.keys(READING).join(', ')} together. Second turn
     await ctx.step({ source: 'thinking', title: `Looking ahead to ${name}`, detail: ctx.ahead > 1 ? `${ctx.ahead} days away, so there is time` : ctx.ahead ? 'Tomorrow' : 'Today' });
     const tools = Object.keys(PLANNING).filter(t => t !== 'draft_message');
     const task = `Prepare options for ${name} ${ctx.day}, which is ${ctx.ahead} day(s) away. The hard hours are ${ctx.window.startHour}:00 to ${ctx.window.endHour}:00. What we understand: ${JSON.stringify(ctx.window.why ?? '')}
-First turn: call all of ${tools.join(', ')} together. Second turn: submit_plan, with note set if an option asks someone.
-Build 3 or 4 options from what helps them first, each good on its own and at a different time, with helpId set. Put travel time in the detail. An outdoor option near sunset is lovely when hours allow. Anything with another person is titled "Ask NAME to ...", and the note names the same time. Do not mention ${ctx.avoid.join(', ') || 'an ex'} or the hard time itself.`;
-    const end = await loop({ model, task, tools: { ...pick(PLANNING, tools), submit_plan: SUBMIT_PLAN }, first: tools.filter(t => t !== 'recall_similar'), ctx, finished: () => ctx.plan, signal });
+Build 3 options (4 at most) from what helps them first, each good on its own and at a different time, with helpId set. Put travel time in the detail. An outdoor option near sunset is lovely when hours allow. Anything with another person is titled "Ask NAME to ...", and the note names the same time. Do not mention ${ctx.avoid.join(', ') || 'an ex'} or the hard time itself.`;
+    const end = await loop({ model, task, finish: 'Call submit_plan, with note set if an option asks someone.', tools: { ...pick(PLANNING, tools), submit_plan: SUBMIT_PLAN }, first: tools, ctx, finished: () => ctx.plan, signal });
     if (end === 'danger') return danger(send);
     if (!ctx.plan && !signal?.aborted) { await ctx.step(slow); ctx.draft = null; await planByRules(ctx); if (!ctx.plan) { ctx.relaxed = true; await planByRules(ctx); } }
     if (!ctx.plan || !store.session(id)) { send({ type: 'error', message: "I couldn't put a plan together just now. Try once more?" }); return null; }
@@ -106,6 +105,7 @@ Build 3 or 4 options from what helps them first, each good on its own and at a d
   async function talk(id, text, { context: screen = 'home', itemId }, send, signal) {
     send({ type: 'heard', text });
     if (soundsDangerous(text)) return danger(send);
+    if (screen === 'night') return night(id, text, send, signal);
     const s = store.session(id), now = sessionNow(s), latest = store.latestPlan(id), current = latest?.plan;
     const ctx = planContext(s, now, send, { extra: [text], told: { text, ...readCorrection(text) } }) ?? context(s, now, { ...shared(send), extra: [text] });
     ctx.findings.set('told', { name: 'told', source: 'memory', told: true, items: [{ day: '', text }] });
@@ -113,47 +113,80 @@ Build 3 or 4 options from what helps them first, each good on its own and at a d
     const live = current && current.day >= local(now, s.timezone).day;
     if (live) { ctx.day = current.day; ctx.sky = current.sky; ctx.draft = current.message ?? null; ctx.songs = safeSongs(s.signals).flatMap(p => p.songs); }
 
+    /** Accepts what the agent wants to say, or explains what is wrong with it. */
+    const say = said => { const wrong = checkReply(said, s, ctx); if (!wrong) ctx.reply = said; return wrong; };
+    const reply = 'What to say back, out loud: at most 2 short sentences, warm and plain, no advice unless they asked.', object = (properties, required) => ({ type: 'object', properties, required });
     const tools = {
       reply: {
-        description: 'Say something back, out loud. Always finish with this. At most 2 short sentences, warm and plain. No advice unless they asked.',
-        parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
-        run({ text: said }) {
-          const wrong = checkReply(said, s, ctx);
+        description: 'They are just talking: say something back. Set keep when they told you how something felt, so it is kept as a moment.',
+        parameters: object({ text: { type: 'string', description: reply }, keep: { type: 'boolean' } }, ['text']),
+        run({ text: said, keep }) {
+          const wrong = say(said);
           if (wrong) return { out: { error: wrong } };
-          ctx.reply = said;
-          return { out: { ok: true } };
+          if (!keep) return { out: { ok: true } };
+          logMoment(s, text);
+          return { out: { ok: true }, step: kept };
         },
       },
-      log_moment: {
-        description: 'Keep what they just said as a moment, when they are telling you how something felt.',
-        parameters: { type: 'object', properties: {} },
-        run() { if (!ctx.logged) { ctx.logged = true; logMoment(s, text); } return { out: { ok: true }, step: { source: 'memory', title: 'Kept this moment', detail: 'You can remove it any time' } }; },
+    };
+    if (live) tools.submit_plan = {
+      description: 'They want the plan changed: send the whole new plan with only that changed, and your reply. Checked; fix any errors.',
+      parameters: object({ ...SUBMIT_PLAN.parameters.properties, reply: { type: 'string', description: reply } }, [...SUBMIT_PLAN.parameters.required, 'reply']),
+      async run({ reply: said, ...plan }) {
+        const result = await SUBMIT_PLAN.run(plan, ctx);
+        if (ctx.plan && say(said)) ctx.reply = 'Done. Have a look, and tell me if it fits.';
+        return result;
       },
     };
-    if (live) Object.assign(tools, { submit_plan: { ...SUBMIT_PLAN, description: 'Change the plan: send the whole new plan with only what they asked for changed. Checked; fix any errors.' } });
     if (s.insight) tools.correct_insight = {
-      description: 'They are saying the insight itself (which day, time or reason) is wrong. Looks at everything again with their correction.',
-      parameters: { type: 'object', properties: {} }, run: () => { ctx.correct = true; return { out: { ok: true, note: 'Will be redone. Now reply.' } }; },
+      description: 'They say the insight itself is wrong (which day, what time, or why). Looks at everything again with their correction.',
+      parameters: object({ reply: { type: 'string', description: reply } }, ['reply']),
+      run({ reply: said }) { ctx.correct = true; if (say(said)) ctx.reply = 'Thank you, that helps. I looked again with that in mind.'; return { out: { ok: true } }; },
     };
     const trusted = s.signals.people.filter(p => p.trusted).map(p => ({ id: p.id, name: p.name }));
     const task = `They are on the "${screen}" screen and said: ${JSON.stringify(text)}
 ${s.insight ? `Insight they were shown: ${JSON.stringify({ headline: s.insight.headline, why: s.insight.why })}` : ''}
 ${live ? `Current plan for ${current.day} (hard hours ${ctx.window.startHour}-${ctx.window.endHour}): ${JSON.stringify(asSubmission(current, s))}\nTrusted people: ${JSON.stringify(trusted)}\nNote drafted: ${JSON.stringify(current.message ?? null)}${itemId ? `\nThey are looking at: ${JSON.stringify(current.items.find(i => i.id === itemId)?.title ?? '')}` : ''}` : ''}
-Decide what they mean, do it, and call reply in the same turn. If you change the time of something that asks a person, set note with the new time. If they are just talking, only reply.`;
+Decide what they mean and call the one tool that fits. If you change the time of something that asks a person, set note with the new time.`;
     const end = await loop({ model, task, tools, ctx, finished: () => ctx.reply, budget: 14_000, turns: 5, signal });
     if (end === 'danger') return danger(send);
     if (!ctx.reply && !signal?.aborted) await talkByRules(ctx, { s, text, screen, itemId, current: live ? current : null });
 
     if (ctx.plan && store.session(id)) { store.savePlan(id, ctx.plan, 'app'); send({ type: 'plan', plan: ctx.plan }); }
     if (ctx.correct && !await understand(id, send, { told: ctx.told, signal })) ctx.reply = 'Thank you for telling me. I need a little more to go on.';
-    const said = ctx.reply ?? "I'm here.", clip = await voice?.say(said, id);
-    send({ type: 'reply', text: said, ...(clip ? { audioUrl: `/v1/audio/${clip}` } : {}) });
+    await speak(id, ctx.reply ?? "I'm here.", send);
+  }
+
+  async function speak(id, text, send) {
+    const started = Date.now(), clip = await voice?.say(text, id);
+    if (clip) store.trace({ tool: 'speak', partner: 'deepgram', status: 'live', ms: Date.now() - started });
+    send({ type: 'reply', text, ...(clip ? { audioUrl: `/v1/audio/${clip}` } : {}) });
+  }
+
+  /** Late at night: hear them, keep the moment, say one kind sentence. No questions, advice or plans. */
+  async function night(id, text, send, signal) {
+    const s = store.session(id), ctx = context(s, sessionNow(s), { ...shared(send), extra: [text] });
+    const reply = {
+      description: 'One short, warm sentence that shows you heard them. No advice, no question, no plan, no promise.',
+      parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+      run({ text: said }) {
+        const wrong = !said || said.length > 110 || (said.match(/[.!](\s|$)/g) ?? []).length > 1 ? 'One short sentence only.'
+          : /\?|\b(try|should|could|maybe you|why don'?t|let'?s|tomorrow|plan|breathe|sleep)\b/i.test(said) ? 'No advice, questions or plans. Only show that you heard.' : checkReply(said, s, ctx);
+        if (wrong) return { out: { error: wrong } };
+        ctx.reply = said;
+        return { out: { ok: true } };
+      },
+    };
+    const end = await loop({ model, task: `It is late at night and they said: ${JSON.stringify(text)}\nCall reply once.`, tools: { reply }, ctx, finished: () => ctx.reply, budget: 7000, turns: 2, signal });
+    if (end === 'danger') return danger(send);
+    logMoment(s, text);
+    await speak(id, ctx.reply ?? "I hear you, and I'm glad you said it.", send);
   }
 
   async function talkByRules(ctx, { s, text, screen, itemId, current }) {
     const meant = readTalk(text, { context: screen, people: s.signals.people, plan: current, itemId });
     if (meant.does === 'correct' && s.insight) { ctx.correct = true; ctx.reply = 'Thank you, that helps. I looked again with that in mind.'; }
-    else if (meant.does === 'log') { logMoment(s, text); await ctx.step({ source: 'memory', title: 'Kept this moment', detail: 'You can remove it any time' }); ctx.reply = "Thank you for telling me. I'm glad you said it out loud."; }
+    else if (meant.does === 'log') { logMoment(s, text); await ctx.step(kept); ctx.reply = "Thank you for telling me. I'm glad you said it out loud."; }
     else if (meant.does === 'without' || meant.does === 'move') {
       const next = asSubmission(current, s);
       if (meant.does === 'without') { next.items = next.items.filter(i => !meant.names.some(n => `${i.title} ${i.detail}`.includes(n))); ctx.draft = null; }

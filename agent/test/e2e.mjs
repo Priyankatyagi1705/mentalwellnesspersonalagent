@@ -16,7 +16,8 @@ async function stream(name, path, body) {
     for (const line of lines) { const e = JSON.parse(line); events.push(e); console.log(`  ${((Date.now() - started) / 1000).toFixed(1).padStart(5)}s ${e.type} ${e.step ? `[${e.step.source}] ${e.step.title} - ${e.step.detail}` : e.type === 'done' ? '' : JSON.stringify(e[e.type] ?? e.text ?? e.message)}`); }
   }
   console.log(`${name}: ${((Date.now() - started) / 1000).toFixed(1)}s\n`);
-  if (record) writeFileSync(new URL(`./recorded/${name}.ndjson`, import.meta.url), text);
+  const byModel = !text.includes('built-in rules'); console.log(`${name}: written by ${byModel ? 'the model' : 'the built-in rules'}`);
+  if (record && byModel) writeFileSync(new URL(`./recorded/${name}.ndjson`, import.meta.url), text);
   return events;
 }
 const { sessionId } = await call('POST', '/v1/session', person.session);

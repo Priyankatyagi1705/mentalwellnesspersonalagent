@@ -21,10 +21,10 @@ export const rememberPattern = (store, id, i, confirmed) => store.remember(id, m
 
 /** Picks and skips, kept as preferences for the next plan. */
 export function rememberChoice(store, s, plan, picked, space) {
-  const name = i => i.title.replace(/^Ask (\S+) to /i, '$1: ').toLowerCase(), list = xs => xs.map(name).join(', ');
+  const name = i => i.title, list = xs => xs.map(name).join(', ');
   const chosen = plan.items.filter(i => picked.includes(i.id)), skipped = plan.items.filter(i => !picked.includes(i.id));
   const title = space ? 'You asked for space' : chosen.length ? `You picked ${list(chosen)}` : 'You made your own plan';
-  const detail = space ? 'No more messages that night. Quiet is a good choice too' : skipped.length ? `Skipped ${list(skipped)}` : 'All of it sounded good';
+  const detail = space ? 'No more messages that night. Quiet is a good choice too' : skipped.length ? `Skipped: ${list(skipped)}` : 'All of it sounded good';
   store.remember(s.id, memory('preference:choice', 'preference', title, detail));
 }
 
@@ -33,7 +33,7 @@ export function rememberCheckin(store, s, plan, feeling, note) {
   const what = did.map(i => i.title).join(', '), day = weekdayName(new Date(`${plan.day}T00:00Z`).getUTCDay() + 1), learned = [];
   const keep = m => { store.remember(s.id, m); learned.push(m); };
   if (feeling === 'better') {
-    if (did.length) for (const i of did) keep(memory(`helps:plan-${i.kind}`, 'helps', i.title, `Part of a better ${day}`));
+    if (did.length) for (const i of did) keep(memory(`helps:plan-${i.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, 'helps', i.title, `Part of a better ${day}`));
     else keep(memory('preference:space', 'preference', choice?.space ? 'Space can help' : 'Your own way works', `You felt better on ${day}`));
   } else if (feeling === 'same') {
     keep(memory('preference:next', 'preference', 'Try something different next time', what ? `${what} left things about the same` : `${day} felt about the same`));

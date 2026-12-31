@@ -42,7 +42,7 @@ import SwiftUI
                                 .frame(width: geo.size.height < 660 ? 104 : 196, height: geo.size.height < 660 ? 104 : 196)
                                 .accessibilityHidden(true)
                             Button { talk() } label: {
-                                Label("Rough night? Just talk", systemImage: "mic.fill").font(.lead)
+                                Label(late ? "Rough night? Just talk" : "Rough day? Just talk", systemImage: "mic.fill").font(.lead)
                                     .foregroundStyle(Ink.cream)
                                     .padding(.horizontal, 24).frame(minHeight: 56)
                                     .background(Ink.card, in: .capsule)
@@ -144,9 +144,11 @@ import SwiftUI
         let c = Week.calendar.dateComponents([.hour, .minute], from: store.now), h = Double(c.hour ?? 12) + Double(c.minute ?? 0) / 60
         return min(1, max(0, (h - 6) / 12))
     }
+    /// Night only when it is night. At noon the sky stays bright.
+    private var late: Bool { let h = Week.calendar.component(.hour, from: store.now); return h >= 18 || h < 5 }
     private func talk() {
         Haptic.soft()
-        withAnimation(.easeInOut(duration: 0.8)) { talking = true; store.lateHour = true }
+        withAnimation(.easeInOut(duration: 0.8)) { talking = true; store.lateHour = late }
     }
 }
 
@@ -239,7 +241,7 @@ import SwiftUI
     @ViewBuilder private var controls: some View {
         switch beat {
         case .listening: PrimaryButton(title: "That's all") { Task { await finish() } }
-        case .got: PrimaryButton(title: "Good night", action: close)
+        case .got: PrimaryButton(title: store.lateHour ? "Good night" : "Done", action: close)
         case .typing:
             VStack(spacing: 14) {
                 TextField("", text: $text, prompt: Text("Today was...").foregroundStyle(Ink.faint), axis: .vertical)

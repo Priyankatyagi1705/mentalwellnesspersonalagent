@@ -35,6 +35,7 @@ function allowedNumbers(items, finding, pattern) {
   const ok = new Set([items.length, new Set(items.map(i => i.day)).size, pattern.weeksLookedAt, pattern.startHour, pattern.endHour, pattern.startHour % 12 || 12, pattern.endHour % 12 || 12]);
   for (const i of items) {
     if (i.hour != null) { const h = Math.floor(i.hour) % 24; ok.add(h % 12 || 12); ok.add(h); ok.add(Math.round((i.hour % 1) * 60)); }
+    if (i.text) for (const n of numbersIn(plain(i.text))) ok.add(n);   // a number they wrote themselves
     if (i.value != null) { ok.add(i.value); ok.add(Math.round(i.value)); ok.add(Math.round(i.value * 2) / 2); }
   }
   for (const n of finding.numbers ?? []) { ok.add(n); ok.add(Math.round(n)); }
@@ -51,7 +52,8 @@ export function checkInsight(input, { patterns, findings, id, told }) {
   if (Math.abs(input.startHour - pattern.startHour) > 1 || Math.abs(input.endHour - pattern.endHour) > 1) errors.push(`Use the computed hours ${pattern.startHour}-${pattern.endHour}.`);
 
   const evidence = [];
-  for (const [n, e] of (input.evidence ?? []).slice(0, 6).entries()) {
+  const once = (input.evidence ?? []).filter((e, i, all) => all.findIndex(x => x.finding === e.finding) === i);   // one fact per finding
+  for (const [n, e] of once.slice(0, 4).entries()) {
     const finding = findings.get(e.finding);
     if (!finding) { errors.push(`evidence ${n + 1}: "${e.finding}" is not a finding. Use one of: ${[...findings.keys()].join(', ')}.`); continue; }
     const items = onWeekday(finding, pattern);
@@ -60,6 +62,9 @@ export function checkInsight(input, { patterns, findings, id, told }) {
     if (wrong.length) errors.push(`evidence ${n + 1}: ${wrong.join(', ')} does not match the data. ${finding.name} on that weekday: ${items.length} item(s) on ${new Set(items.map(i => i.day)).size} day(s).`);
     if (!e.fact || e.fact.length > 90) errors.push(`evidence ${n + 1}: fact must be 1 to 90 characters.`);
     if (DIAGNOSIS.test(e.fact)) errors.push(`evidence ${n + 1}: state what was observed, no clinical words.`);
+    const limit = plain(e.fact).match(/\b(under|below|less than|over|more than|above) (\d+(?:\.\d+)?)/i), values = items.map(i => i.value).filter(v => v != null);
+    if (limit && values.length && !values.every(v => /under|below|less/i.test(limit[1]) ? v < +limit[2] : v > +limit[2])) errors.push(`evidence ${n + 1}: "${limit[0]}" is not true of every night (${values.join(', ')}).`);
+    for (const [, said] of plain(e.fact).matchAll(/"([^"]{4,})"/g)) if (!items.some(i => plain(i.text).includes(said.replace(/[.,]$/, '')))) errors.push(`evidence ${n + 1}: the words in quotation marks are not in ${e.finding}.`);
     let quote = null;
     if (e.quote) {
       const source = items.find(i => i.text?.includes(e.quote)) ?? items.find(i => i.text && plain(i.text).includes(plain(e.quote)));
@@ -69,7 +74,6 @@ export function checkInsight(input, { patterns, findings, id, told }) {
     evidence.push({ id: `e${n + 1}`, source: finding.source, fact: e.fact, days: [...new Set(items.map(i => i.day))].filter(Boolean).sort(), ...(quote ? { quote } : {}) });
   }
   if (evidence.length < (told ? 1 : 2)) errors.push('Give at least 2 pieces of evidence from different findings.');
-  if (new Set((input.evidence ?? []).map(e => e.finding)).size < (input.evidence ?? []).length) errors.push('Use each finding once.');
   if (!input.headline || input.headline.length > 70) errors.push('headline must be 1 to 70 characters.');
   if (!mentions(input.headline ?? '', weekdayName(pattern.weekday)) && !mentions(input.headline ?? '', weekdayName(pattern.weekday) + 's')) errors.push(`headline must name ${weekdayName(pattern.weekday)}.`);
   if (!input.why || input.why.length > 260) errors.push('why must be 1 to 260 characters.');
@@ -121,7 +125,7 @@ export function checkPlan(input, ctx) {
     if (when <= now) errors.push(`${label}: ${i.time} has already passed.`);
     if (+when < previous) errors.push(`${label}: put items in time order.`);
     if (hour >= 23 || hour < 5) errors.push(`${label}: nothing after 11 PM.`);
-    if (hour < ctx.window.startHour - 5 || hour > ctx.window.endHour + 1) errors.push(`${label}: too far from the hard hours (${ctx.window.startHour}-${ctx.window.endHour}).`);
+    if (hour < ctx.window.startHour - 5 || hour > ctx.window.endHour + 4) errors.push(`${label}: too far from the hard hours. Stay between ${ctx.window.startHour - 5}:00 and ${Math.min(22, ctx.window.endHour + 4)}:59.`);
     previous = +when;
     if (!i.title || i.title.length > 48) errors.push(`${label}: title must be 1 to 48 characters.`);
     if (!i.detail || i.detail.length > 140) errors.push(`${label}: detail must be 1 to 140 characters.`);

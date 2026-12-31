@@ -19,6 +19,7 @@ export function openStore(dir = DATA_DIR) {
     CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS plans (id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, body TEXT NOT NULL, prepared_by TEXT NOT NULL, prepared_at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS memories (id TEXT NOT NULL, session TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, body TEXT NOT NULL, made INTEGER NOT NULL, PRIMARY KEY (session, id));
+    CREATE TABLE IF NOT EXISTS trace (n INTEGER PRIMARY KEY AUTOINCREMENT, body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS partner_state (name TEXT PRIMARY KEY, body TEXT NOT NULL);`);
   const q = sql => db.prepare(sql), parse = row => row && JSON.parse(row.body);
 
@@ -44,6 +45,13 @@ export function openStore(dir = DATA_DIR) {
     remember: (session, m) => q('INSERT INTO memories VALUES (?,?,?,?) ON CONFLICT(session,id) DO UPDATE SET body=excluded.body, made=excluded.made').run(m.id, session, JSON.stringify(m), Date.now()),
     memories: session => q('SELECT body FROM memories WHERE session=? ORDER BY made DESC').all(session).map(parse),
     forgetMemory: (session, id) => q('DELETE FROM memories WHERE session=? AND id=?').run(session, id).changes > 0,
+
+    /** The last 50 things the agent did, for showing it at work: tool, partner, live or local, milliseconds. Never words, names or ids. */
+    trace({ tool, partner = 'sprite', status = 'local', ms, ok = true, model }) {
+      q('INSERT INTO trace (body) VALUES (?)').run(JSON.stringify({ at: new Date().toISOString().replace(/\.\d+/, ''), tool, partner, status, ms, ok, ...(model ? { model } : {}) }));
+      q('DELETE FROM trace WHERE n <= (SELECT MAX(n) FROM trace) - 50').run();
+    },
+    traces: () => q('SELECT body FROM trace ORDER BY n DESC').all().map(parse),
 
     partnerState: name => parse(q('SELECT body FROM partner_state WHERE name=?').get(name)) ?? {},
     savePartnerState: (name, body) => q('INSERT INTO partner_state VALUES (?,?) ON CONFLICT(name) DO UPDATE SET body=excluded.body').run(name, JSON.stringify(body)),

@@ -14,6 +14,9 @@ import UserNotifications
         asking = Task { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
     }
 
+    /// Asks, and waits for the answer.
+    func ask() async { askPermission(); await asking?.value }
+
     func schedule(_ plan: Plan, demoAfter: Double?) {
         guard let center else { return }
         let last = defaults.object(forKey: "lastNotification") as? Date

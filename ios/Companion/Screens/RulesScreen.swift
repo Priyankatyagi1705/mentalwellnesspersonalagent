@@ -7,6 +7,7 @@ import SwiftUI
 
     var body: some View {
         Page {
+            SetupBar(step: 3) { store.go(.helps) }
             Headline(text: "You're in charge")
             lockScreen.padding(.top, 20)
             VStack(alignment: .leading, spacing: 18) {
@@ -19,8 +20,13 @@ import SwiftUI
         } footer: {
             PrimaryButton(title: "Sounds good") {
                 Haptic.soft()
-                store.go(.reading)
-                Task { await store.read() }
+                Task {
+                    // Asked here, under the picture of exactly what it would look like.
+                    await store.notifier.ask()
+                    guard store.stage == .rules else { return }
+                    store.go(.reading)
+                    await store.read()
+                }
             }
         }
         .task {

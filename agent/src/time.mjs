@@ -61,3 +61,6 @@ export function nextWindow(insight, now, tz) {
   if (ahead === 0 && l.hour >= insight.endHour - 1) ahead = 7;
   return { day: addDays(l.day, ahead), ahead };
 }
+
+/** "3.5 to 4", or just "4.5" when they are all the same. */
+export const span = xs => { const low = Math.min(...xs), high = Math.max(...xs); return low === high ? `${low}` : `${low} to ${high}`; };

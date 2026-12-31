@@ -166,7 +166,7 @@ export function createHandler(app, { key, perMinute = 90 } = {}) {
       // There is no real contact in this demo, so the answer is made up here and always labelled that way.
       const time = item ? clock(toHours(hhmm(item.at, s.timezone))).replace(/ [AP]M/, '') : 'then', day = weekdayName(weekdayOf(plan.day));
       const result = { status: 'sent', reply: `Yes! ${time} on ${day} works. So good to hear from you.`, simulated: true };
-      if (item) { item.status = 'confirmed'; item.title = item.title.replace(/^Ask (\S+) to (.+)$/i, (_, who, what) => `${what[0].toUpperCase()}${what.slice(1)} with ${who}`); item.detail = item.detail.replace(/ ?Not asked yet\.$/, '').concat(` ${person.name} said yes.`).trim(); }
+      if (item) { item.status = 'confirmed'; item.title = item.title.replace(/^Ask (\S+) to (.+)$/i, (_, who, what) => `${/\b(dinner|lunch|brunch|breakfast|coffee|walk|call)\b/i.exec(what)?.[0] ?? what} with ${who}`.replace(/^./, c => c.toUpperCase())); item.detail = item.detail.replace(/ ?Not asked yet\.$/, '').concat(` ${person.name} said yes.`).trim(); }
       plan.message.text = note;
       store.savePlan(s.id, plan, 'app');
       const saved = store.updateSession(s.id, x => { x.asks[person.id] = { status: 'confirmed', time: item && hhmm(item.at, s.timezone), planId: plan.id, result }; });
@@ -206,7 +206,8 @@ export function createHandler(app, { key, perMinute = 90 } = {}) {
         if (audio) {
           await gateway.refresh();
           if (!gateway.base('deepgram')) return send({ type: 'error', message: "I can't listen yet. You can type it instead." });
-          try { said = await voice.hear(audio, type); } catch { return send({ type: 'error', message: "I couldn't hear that. Try again, or type it." }); }
+          const started = Date.now(), trace = ok => store.trace({ tool: 'listen', partner: 'deepgram', status: ok ? 'live' : 'local', ms: Date.now() - started, ok });
+          try { said = await voice.hear(audio, type); trace(true); } catch { trace(false); return send({ type: 'error', message: "I couldn't hear that. Try again, or type it." }); }
           finally { audio = null; }
           if (!said) return send({ type: 'error', message: "I didn't catch any words. Hold to talk, then let go." });
         }
@@ -218,9 +219,11 @@ export function createHandler(app, { key, perMinute = 90 } = {}) {
       need(clip, 'That clip is gone', 404);
       res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': clip.length, 'cache-control': 'no-store' }).end(clip);
     },
+    'GET /v1/trace': () => ({ events: store.traces() }),
     'POST /v1/keepsake': async ({ s, body }) => {
       const plan = planOf(s, body.planId), note = keepsake({ s, plan, memories: store.memories(s.id), today: local(sessionNow(s), s.timezone).day });
-      const saved = await keepsakes.save(note.file, note.markdown);
+      const started = Date.now(), saved = await keepsakes.save(note.file, note.markdown);
+      store.trace({ tool: 'keepsake', partner: 'box', status: saved ? 'live' : 'local', ms: Date.now() - started });
       if (saved) store.updateSession(s.id, x => { x.keepsakes = [...(x.keepsakes ?? []), saved.id]; });
       return { title: note.title, markdown: note.markdown, savedTo: saved ? 'box' : 'local', ...(saved ? { url: saved.url } : {}) };
     },
@@ -259,7 +262,7 @@ export function createHandler(app, { key, perMinute = 90 } = {}) {
           if (isAudio) { need(/^audio\/[\w.+-]+$/.test(type) && raw.length, 'Send audio or JSON', 415); Object.assign(ctx, { audio: raw, type }); }
           else { try { ctx.body = JSON.parse(raw); } catch { need(false, 'Body must be JSON'); } need(ctx.body && typeof ctx.body === 'object', 'Body must be a JSON object'); }
         }
-        if (!['POST /v1/session', 'GET /v1/audio/:id'].includes(route))
+        if (!['POST /v1/session', 'GET /v1/audio/:id', 'GET /v1/trace'].includes(route))
           ctx.s = await mySession(req, route === 'DELETE /v1/session/:id' ? id : url.searchParams.get('sessionId') ?? ctx.body?.sessionId);
       }
       const out = await routes[route](ctx);
