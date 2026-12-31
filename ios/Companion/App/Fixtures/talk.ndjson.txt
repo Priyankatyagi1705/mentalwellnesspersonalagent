@@ -1,0 +1,4 @@
+{"type":"heard","text":"Honestly, I've been kind of dreading this Sunday."}
+{"type":"step","step":{"id":"t1","source":"memory","title":"Keeping that in mind","detail":"For Sunday"}}
+{"type":"reply","text":"I hear you. That's a lot to carry into a weekend."}
+{"type":"done"}

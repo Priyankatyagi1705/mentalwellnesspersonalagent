@@ -1,0 +1,42 @@
+import SwiftUI
+
+@main enum Main {
+    @MainActor static func main() {
+        #if os(macOS)
+        if CommandLine.arguments.contains("--shot") { Shot.run() }
+        if CommandLine.arguments.contains("--film") { Shot.film() }
+        #endif
+        CompanionApp.main()
+    }
+}
+
+@MainActor struct CompanionApp: App {
+    @State private var store: Store
+    @Environment(\.scenePhase) private var phase
+
+    init() {
+        let store = Store.launch()
+        // Before launch ends, or a tap that started the app is missed.
+        NotificationTaps.shared.listen(for: store)
+        _store = State(initialValue: store)
+    }
+
+    var body: some Scene {
+        #if os(macOS)
+        Window("Companion", id: "main") {
+            root.frame(width: 402, height: 874)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        #else
+        WindowGroup { root }
+        #endif
+    }
+
+    private var root: some View {
+        RootView()
+            .environment(store)
+            .task { if store.options.autoplay { await Autoplay(store).run() } }
+            .onChange(of: phase) { _, now in if now == .active { Task { await store.refresh() } } }
+    }
+}

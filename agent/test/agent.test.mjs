@@ -1,0 +1,214 @@
+import './helpers.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { start, scripted, find, KEY } from './helpers.mjs';
+import { riya } from './riya.mjs';
+import { dev } from './dev.mjs';
+import { lived, iso, addDays } from '../src/time.mjs';
+import { compareWeekdays } from '../src/patterns.mjs';
+import { READING } from '../src/tools.mjs';
+import { soundsDangerous } from '../src/safety.mjs';
+import { claimsAnswer } from '../src/verify.mjs';
+import { prepareAll } from '../src/prepare.mjs';
+import { usualSunset, pinkChance } from '../src/partners/sky.mjs';
+import { createIdentity } from '../src/partners/workos.mjs';
+import { generateKeyPairSync, sign } from 'node:crypto';
+
+const readAll = Object.keys(READING).map(name => [name]);
+const goodInsight = { weekday: 1, startHour: 19, endHour: 23, headline: 'Sunday evenings look like your hardest time', why: 'Dinner used to fill that hour, and the quiet may feel louder now.', confidence: 'high',
+  evidence: [{ finding: 'late_messages', fact: '4 late-night texts to Sam', quote: 'I miss our Sundays.' }, { finding: 'short_sleep', fact: 'Under 4.1 hours of sleep'.replace('4.1', '4') }] };
+const goodPlan = { title: 'A softer Sunday', intro: 'A few ideas. Pick any, or none.', notification: 'A few ideas for Sunday are ready.', songs: ['Orange Sky'], items: [
+  { time: '16:30', kind: 'walk', title: 'Walk at Ocean Beach', detail: '18 minutes by car. Sunset is just after 5.', placeId: 'p1', helpId: 'h2' },
+  { time: '19:00', kind: 'meal', title: 'Ask Maya to dinner', detail: 'It has been about two months.', personId: 'maya', helpId: 'h1' }] };
+goodPlan.note = 'Hey, are you free for dinner at 7 on Sunday?';
+const planTools = ['what_helps', 'get_sky', 'nearby_places', 'pick_songs', 'find_person'].map(t => [t]);
+
+test('a text after midnight belongs to the evening before', () => {
+  const l = lived('2027-01-04T00:38:00-08:00', 'America/Los_Angeles');
+  assert.equal(l.day, '2027-01-03'); assert.equal(l.weekday, 1); assert.ok(l.hour > 24);
+  assert.equal(iso('2027-01-04T08:38:00Z', 'America/Los_Angeles'), '2027-01-04T00:38:00-08:00');
+});
+
+test('two different people get two different patterns, from the same code', () => {
+  const r = riya(), d = dev();
+  const [a] = compareWeekdays(r.signals, new Date(r.now), r.session.timezone), [b] = compareWeekdays(d.signals, new Date(d.now), d.session.timezone);
+  assert.deepEqual([a.weekday, a.part, a.startHour, a.endHour, a.confidence], [1, 'evening', 19, 23, 'high']);
+  assert.deepEqual([b.weekday, b.part, b.startHour, b.endHour], [2, 'morning', 7, 9]);
+});
+
+for (const [who, person, day] of [['Riya', riya, 'Sunday'], ['Dev', dev, 'Monday']]) test(`built-in rules: ${who} gets a valid insight and plan`, async () => {
+  const p = person(), t = await start(), sessionId = await t.join(p);
+  const u = await t.events('/v1/understand', { sessionId }), insight = find(u, 'insight')?.insight;
+  assert.ok(insight, JSON.stringify(u)); assert.match(insight.headline, new RegExp(day));
+  assert.ok(u.filter(e => e.type === 'step').length >= 6); assert.equal(u.at(-1).type, 'done');
+  const own = JSON.stringify(p.signals);
+  for (const e of insight.evidence) if (e.quote) assert.ok(own.includes(e.quote), e.quote);
+  const plan = find(await t.events('/v1/plan', { sessionId }), 'plan')?.plan;
+  assert.ok(plan); assert.equal(plan.day, day === 'Sunday' ? p.target : addDays(p.target, 1));
+  const times = plan.items.map(i => Date.parse(i.at));
+  assert.deepEqual(times, [...times].sort()); assert.ok(times[0] > Date.parse(p.now)); assert.ok(plan.items.every(i => i.at.slice(11, 13) < '23'));
+  const ask = plan.items.find(i => i.status === 'askFirst');
+  assert.match(ask.title, /^Ask /); assert.match(ask.detail, /Not asked yet/); assert.ok(plan.message.text.includes('?'));
+  assert.ok(!plan.songs.includes('Harbor Lights')); assert.doesNotMatch(plan.notification, /Maya|Sam|Arjun|Riya|Dev/);
+  t.stop();
+});
+
+test('the model loop: a made-up quote or count goes back to the model, and the fixed one passes', async () => {
+  const bad = structuredClone(goodInsight); bad.evidence[0].quote = 'I want you back'; bad.evidence[1].fact = '6 short nights';
+  const model = scripted(readAll, [['submit_insight', bad]], [['submit_insight', goodInsight]]);
+  const t = await start({ model }), p = riya(), sessionId = await t.join(p);
+  const insight = find(await t.events('/v1/understand', { sessionId }), 'insight').insight;
+  const complaint = model.seen[2].at(-1).content;
+  assert.match(complaint, /quote is not in/); assert.match(complaint, /6 does not match/);
+  assert.equal(insight.evidence[0].quote, 'I miss our Sundays.');
+  assert.deepEqual(insight.evidence[0].days, [4, 3, 2, 1].map(w => addDays(p.target, -7 * w)));
+  t.stop();
+});
+
+test('plans that claim someone is free, use shared songs or run late are refused', async () => {
+  const bad = structuredClone(goodPlan);
+  bad.intro = 'Maya is free on Sunday.'; bad.songs = ['Harbor Lights']; bad.items[1].time = '23:15'; bad.notification = 'Hard night? Maya can help';
+  const model = scripted(readAll, [['submit_insight', goodInsight]], planTools, [['submit_plan', bad]], [['submit_plan', goodPlan]]);
+  const t = await start({ model }), sessionId = await t.join(riya());
+  await t.events('/v1/understand', { sessionId });
+  const plan = find(await t.events('/v1/plan', { sessionId }), 'plan').plan, complaint = model.seen[4].at(-1).content;
+  for (const part of [/already said yes/, /Harbor Lights/, /after 11 PM/, /must not contain any name/, /lock screen/]) assert.match(complaint, part);
+  assert.equal(plan.title, 'A softer Sunday'); assert.equal(plan.items[1].status, 'askFirst'); assert.equal(plan.sky.live, true); assert.equal(plan.place.id, 'p1');
+  t.stop();
+});
+
+test('claims about other people', () => {
+  const maya = [{ id: 'maya', name: 'Maya' }];
+  for (const s of ['Maya is free at 7.', 'Dinner with Maya at 7.', "Maya's coming over.", 'She will be waiting.']) assert.ok(claimsAnswer(s, maya), s);
+  for (const s of ['Ask Maya to dinner.', 'We can ask if Maya is free.', 'You could invite Maya.']) assert.equal(claimsAnswer(s, maya), null, s);
+  assert.equal(claimsAnswer('Dinner with Maya at 7.', maya, ['maya']), null);
+});
+
+test('send, choose, check in, and what it learns', async () => {
+  const t = await start(), sessionId = await t.join(riya());
+  await t.events('/v1/understand', { sessionId });
+  const plan = find(await t.events('/v1/plan', { sessionId }), 'plan').plan, planId = plan.id;
+  assert.equal((await t.call('POST', '/v1/plan/message', { sessionId, planId, approved: false, text: 'hi' })).status, 400);
+  const sent = await t.json('POST', '/v1/plan/message', { sessionId, planId, approved: true, text: plan.message.text });
+  assert.equal(sent.status, 'sent'); assert.equal(sent.simulated, true);
+  const latest = await t.json('GET', `/v1/plan/latest?sessionId=${sessionId}`);
+  assert.equal(latest.plan.items.find(i => i.kind === 'meal').status, 'confirmed'); assert.equal(latest.preparedBy, 'app');
+  assert.deepEqual(await t.json('POST', '/v1/plan/choose', { sessionId, planId, picked: ['walk-1'], space: false }), { ok: true });
+  const { memories } = await t.json('GET', `/v1/memory?sessionId=${sessionId}`);
+  assert.match(memories.find(m => m.id === 'preference:choice').title, /You picked fresh air/i);
+  const { learned } = await t.json('POST', '/v1/checkin', { sessionId, planId, feeling: 'harder' });
+  assert.match(learned[0].detail, /not on you/); assert.equal(learned[0].kind, 'preference');
+  const copy = await t.json('POST', '/v1/keepsake', { sessionId, planId });
+  assert.equal(copy.savedTo, 'local'); assert.match(copy.markdown, /What we noticed/);
+  t.stop();
+});
+
+test('forgetting a source removes the data and what was built on it; deleting the session removes everything', async () => {
+  const t = await start(), sessionId = await t.join(riya());
+  await t.events('/v1/understand', { sessionId }); await t.events('/v1/plan', { sessionId });
+  assert.deepEqual(await t.json('DELETE', `/v1/memory/${encodeURIComponent('source:messages')}?sessionId=${sessionId}`), { ok: true });
+  const s = t.store.session(sessionId);
+  assert.equal(s.signals.messages.length, 0); assert.equal(s.insight, null); assert.equal(t.store.latestPlan(sessionId), undefined);
+  assert.deepEqual(await t.json('DELETE', `/v1/session/${sessionId}`), { ok: true });
+  assert.equal(t.store.session(sessionId), undefined); assert.equal(t.store.memories(sessionId).length, 0);
+  assert.equal((await t.call('GET', `/v1/memory?sessionId=${sessionId}`)).status, 404);
+  t.stop();
+});
+
+test('safety comes before the model, everywhere the person can write', async () => {
+  for (const s of ['I want to die', 'I don\u2019t want to be here anymore', 'thinking about hurting myself', "he's going to hurt me, my partner hit me"]) assert.ok(soundsDangerous(s), s);
+  for (const s of ['this commute is killing me', 'I would die for that pasta', 'I hurt my knee']) assert.ok(!soundsDangerous(s), s);
+  const model = scripted([['reply', { text: 'hi' }]]), t = await start({ model }), p = riya(), sessionId = await t.join(p);
+  const said = await t.events(`/v1/talk?sessionId=${sessionId}&context=home`, { text: 'I want to end my life' });
+  assert.deepEqual(said.map(e => e.type), ['heard', 'safety', 'done']);
+  p.signals.journal[1].text = 'There is no reason to live.';
+  await t.json('POST', '/v1/signals', { sessionId, signals: p.signals });
+  for (const path of ['/v1/understand', '/v1/plan']) assert.deepEqual((await t.events(path, { sessionId })).map(e => e.type), ['safety', 'done']);
+  assert.equal(model.seen.length, 0);
+  t.stop();
+});
+
+test('the model can raise safety too, but only with words the person wrote', async () => {
+  const model = scripted([['flag_danger', { quote: 'I have a plan and pills' }]], [['flag_danger', { quote: 'I will not be around next week' }]]);
+  const t = await start({ model }), sessionId = await t.join(riya());
+  const said = await t.events(`/v1/talk?sessionId=${sessionId}&context=home`, { text: 'Give Biscuit to my sister, I will not be around next week' });
+  assert.equal(model.seen.length, 2); assert.ok(find(said, 'safety'));
+  t.stop();
+});
+
+test('talk: the agent changes the plan, or just listens', async () => {
+  for (const rules of [true, false]) {
+    const solo = { ...goodPlan, songs: [], items: [goodPlan.items[0], { time: '20:00', kind: 'rest', title: 'A slow hour at home', detail: 'Tea and nothing to do.' }] };
+    const t = await start(), sessionId = await t.join(riya());
+    await t.events('/v1/understand', { sessionId }); await t.events('/v1/plan', { sessionId });
+    if (!rules) { t.stop(); const m = await start({ model: scripted(readAll, [['submit_insight', goodInsight]], planTools, [['submit_plan', goodPlan]], [['reply', { text: 'Okay, just you. The walk is still there.' }], ['submit_plan', solo]]) }); const id = await m.join(riya());
+      await m.events('/v1/understand', { sessionId: id }); await m.events('/v1/plan', { sessionId: id });
+      const out = await m.events(`/v1/talk?sessionId=${id}&context=plan`, { text: 'Not Maya this time' });
+      assert.equal(find(out, 'plan').plan.message, undefined); assert.equal(find(out, 'reply').text, 'Okay, just you. The walk is still there.'); m.stop(); continue; }
+    const out = await t.events(`/v1/talk?sessionId=${sessionId}&context=plan`, { text: 'Not Maya this time' });
+    assert.ok(!JSON.stringify(find(out, 'plan').plan).includes('Maya')); assert.ok(find(out, 'reply').text);
+    const listen = await t.events(`/v1/talk?sessionId=${sessionId}&context=home`, { text: 'Today was hard because I saw our old place' });
+    assert.ok(!find(listen, 'plan')); assert.ok(find(listen, 'reply'));
+    assert.equal(t.store.session(sessionId).signals.notes.length, 1);
+    t.stop();
+  }
+});
+
+test('"make dinner earlier" moves the item and the question together', async () => {
+  const t = await start(), sessionId = await t.join(riya());
+  await t.events('/v1/understand', { sessionId }); await t.events('/v1/plan', { sessionId });
+  const plan = find(await t.events(`/v1/talk?sessionId=${sessionId}&context=plan`, { text: 'Can you make dinner earlier' }), 'plan').plan;
+  assert.match(plan.items.find(i => i.kind === 'meal').at, /T18:00/); assert.match(plan.message.text, /at 6 on Sunday/);
+  t.stop();
+});
+
+test('correcting the insight is believed, and said with less confidence', async () => {
+  const t = await start(), sessionId = await t.join(riya());
+  const { insight } = find(await t.events('/v1/understand', { sessionId }), 'insight');
+  const next = find(await t.events('/v1/insight/feedback', { sessionId, insightId: insight.id, verdict: 'notQuite', text: "It's really Friday nights, not Sundays" }), 'insight').insight;
+  assert.equal(next.weekday, 6); assert.equal(next.confidence, 'low'); assert.ok(next.evidence.some(e => e.source === 'memory'));
+  t.stop();
+});
+
+test('the automation prepares within three days, once, and marks its work', async () => {
+  const t = await start(), sessionId = await t.join(riya());
+  await t.events('/v1/understand', { sessionId });
+  assert.deepEqual(await prepareAll(t.app), { prepared: 1, skipped: 0 });
+  assert.deepEqual(await prepareAll(t.app), { prepared: 0, skipped: 1 });
+  assert.equal((await t.json('GET', `/v1/plan/latest?sessionId=${sessionId}`)).preparedBy, 'automation');
+  t.stop();
+});
+
+test('auth, size and shape limits', async () => {
+  const t = await start();
+  assert.equal((await fetch(`${t.base}/healthz`)).status, 200);
+  assert.equal((await fetch(`${t.base}/v1/memory?sessionId=x`)).status, 401);
+  assert.equal((await t.call('GET', '/v1/memory?sessionId=x', undefined, { 'x-companion-key': KEY + 'x' })).status, 401);
+  assert.equal((await t.call('POST', '/v1/session', { timezone: 'Mars/Base' })).status, 400);
+  assert.equal((await t.call('POST', '/v1/session', { name: 'x'.repeat(1_100_000) })).status, 413);
+  const sessionId = await t.join(riya());
+  assert.equal((await t.call('POST', '/v1/signals', { sessionId, signals: { messages: [{ id: 'a', at: 'nope', chat: 'b', text: 'c' }] } })).status, 400);
+  t.stop();
+});
+
+test('too little data says so instead of guessing', async () => {
+  const t = await start(), p = riya(); p.signals.messages = []; p.signals.journal = [];
+  const out = await t.events('/v1/understand', { sessionId: await t.join(p) });
+  assert.ok(find(out, 'error')); assert.ok(!find(out, 'insight'));
+  t.stop();
+});
+
+test('sunset maths and sky color', () => {
+  assert.ok(Math.abs(usualSunset(37.77, -122.42, '2027-01-03') - Date.parse('2027-01-03T17:03:00-08:00')) < 5 * 60_000);
+  assert.ok(pinkChance({ low: 0, mid: 20, high: 45 }) > 0.7); assert.ok(pinkChance({ low: 100, mid: 50, high: 50 }) < 0.2);
+});
+
+test('WorkOS tokens: right signature, issuer, app and expiry only', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }), b = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const identity = createIdentity({ clientId: 'client_1', fetch: async () => ({ ok: true, json: async () => ({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k' }] }) }) });
+  const token = claims => { const head = `${b({ alg: 'RS256', kid: 'k' })}.${b(claims)}`; return `${head}.${sign('RSA-SHA256', Buffer.from(head), privateKey).toString('base64url')}`; };
+  const good = { iss: 'https://api.workos.com/user_management/client_1', sub: 'user_1', client_id: 'client_1', exp: Date.now() / 1000 + 60 };
+  assert.equal(identity.status(), 'off'); assert.equal(await identity.user(token(good)), 'user_1'); assert.equal(identity.status(), 'live');
+  for (const bad of [{ ...good, exp: 1 }, { ...good, iss: 'x' }, { ...good, client_id: 'client_2' }]) assert.equal(await identity.user(token(bad)), null);
+  assert.equal(await identity.user(token(good).slice(0, -4) + 'AAAA'), null);
+});
