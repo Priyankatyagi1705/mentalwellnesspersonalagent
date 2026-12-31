@@ -1,0 +1,8 @@
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
+node_modules/
+.env*
+Secrets.plist
+*.local.json
