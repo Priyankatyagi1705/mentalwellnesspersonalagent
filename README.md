@@ -19,6 +19,7 @@ Built for the Fly.io Hack-mas hackathon by Priyanka Tyagi and Sunny.
 | `server/` | A Fly.io Sprite | The agent: finds the pattern, runs the plan, remembers what helped |
 | Deepgram | Sprites connector | Turns a voice note into text |
 | Pinecone | Sprites connector | Finds earlier notes about the same thing |
+| Box | Sprites connector | Keeps a copy of what was learned |
 | Claude | Sprites connector, optional | Words the plan's options |
 | Open-Meteo | Public API | Cloud forecast for the sunset |
 

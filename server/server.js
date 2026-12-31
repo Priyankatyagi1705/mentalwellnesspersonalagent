@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { findPattern, lateByEvening, localSimilar, mostTypical, needsSupport } from './brain.js';
 import { Connectors } from './connectors.js';
 import { NAMES, makePlans } from './plan.js';
-import { LISTEN, PINECONE_MIN, Pinecone, sniff, transcribe } from './services.js';
+import { LISTEN, PINECONE_MIN, Pinecone, saveCopy, sniff, transcribe } from './services.js';
 import { Store } from './store.js';
 import { DAYS, eveningOf, weekday } from './time.js';
 import { Trace, preview } from './trace.js';
@@ -45,7 +45,7 @@ export async function makeServer({ dataDir = process.env.DATA_DIR || join(HERE, 
   const store = new Store(join(dataDir, 'state.json'), now), trace = new Trace();
   let pine, typical = {};
   const con = connectors ?? new Connectors({ trace, log, onChange: (names) => {
-    trace.add('connect', names.length ? 'Woke up' : 'Woke up on its own', names.length ? `Can reach ${names.map((n) => ({ deepgram: 'Deepgram', pinecone: 'Pinecone', claude: 'Claude', google: 'Google' })[n]).join(', ')}` : 'No connectors yet, so matching runs here', 'local');
+    trace.add('connect', names.length ? 'Woke up' : 'Woke up on its own', names.length ? `Can reach ${names.map((n) => ({ deepgram: 'Deepgram', pinecone: 'Pinecone', claude: 'Claude', box: 'Box', google: 'Google' })[n]).join(', ')}` : 'No connectors yet, so matching runs here', 'local');
     if (names.includes('pinecone')) void pine.warm(() => store.state.notes); else pine.ready = false;
   } });
   pine = new Pinecone(con, trace);
@@ -54,7 +54,7 @@ export async function makeServer({ dataDir = process.env.DATA_DIR || join(HERE, 
 
   const page = readFileSync(join(HERE, 'public/index.html'));
   const sprite = () => (con.onSprite || existsSync('/.sprite') || existsSync('/.fly/AGENTS.md') ? process.env.SPRITE_NAME || hostname() : null);
-  const health = () => ({ ok: true, sprite: sprite(), connectors: Object.fromEntries(['deepgram', 'pinecone', 'claude', 'google'].map((k) => [k, con.has(k)])) });
+  const health = () => ({ ok: true, sprite: sprite(), connectors: Object.fromEntries(['deepgram', 'pinecone', 'claude', 'box', 'google'].map((k) => [k, con.has(k)])) });
 
   /* Limits: per address, plus a daily cap on paid calls because the URL is public. */
   const L = { read: 1200, write: 60, daily: 500, ...limits }, hits = new Map(); let paid = { day: '', n: 0 };
@@ -195,6 +195,23 @@ export async function makeServer({ dataDir = process.env.DATA_DIR || join(HERE, 
       const top = s.weights.sunset >= s.weights.maya ? 'sunset' : 'maya';
       trace.add('learn', 'Learned from tonight', learned.map((l) => `${l.label}: ${l.helped ? 'keep' : 'less'}`).join(', '), 'local');
       return { learned, next: `${NAMES[top]} goes first next Sunday` };
+    },
+    /* "Keep a copy": what was learned, as a plain text file in her own Box. Built from stored facts, never from raw notes or chats. */
+    async 'POST /copy'(req) {
+      await readJson(req);
+      if (!con.has('box')) throw new Oops(503, 'Box is not connected yet.', 'no_box');
+      if (!spend()) throw new Oops(429, 'That is all for today.', 'daily_limit');
+      const s = store.state, day = now().toISOString(), t = performance.now();
+      const helped = Object.entries(s.tries).map(([id, x]) => `- ${NAMES[id] ?? 'Staying in with music'}: helped ${x.helped} of ${x.tried} times`);
+      const text = ['Your week with Companion', day.slice(0, 10), '', 'What helped', ...(helped.length ? helped : ['- Nothing tried yet']), '', `Good evenings kept: ${s.moments.length}`, '', 'History before today is sample data.', ''].join('\n');
+      const name = `Companion week ${day.slice(0, 19).replace(/[T:]/g, '-')}.txt`;
+      let saved;
+      try { saved = await saveCopy(con, name, text); } catch (e) {
+        log(`box: ${e.message}`); trace.add('copy', 'Box did not take the copy', e.message, 'local', performance.now() - t);
+        throw new Oops(502, 'Box did not take it. Try again.', 'no_box');
+      }
+      trace.add('copy', 'Kept a copy in her own Box', name, 'box', performance.now() - t, { path: con.path('box', saved.path) });
+      return { saved: true, via: 'box', name, id: saved.id };
     },
     async 'POST /moment'(req) {
       const { text, stt } = await hear(req, 200), at = now().toISOString();

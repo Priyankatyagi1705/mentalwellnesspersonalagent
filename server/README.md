@@ -17,8 +17,9 @@ There are no keys in this code. Fly's connectors hold them and add them to calls
 2. In the Fly.io dashboard open your organization, then **Connectors**, then **Add connection**.
 3. Add **Deepgram** (project key), **Pinecone** (API key) and **Anthropic** (API key). You paste the keys there, nowhere else.
 4. On each one, set access: turn off "Allow all sprites", use the name prefix `companion`, and **Save**. Until you do, calls are refused.
-5. Optional, **Google Workspace**: needs your own Google OAuth client. The dashboard walks you through it. Press **Save** on its page after signing in.
-6. Within 30 seconds `/health` shows them as `true`. No restart needed. To see what the Sprite can reach:
+5. Add **Box**: press its sign-in button, no key needed. `POST /copy` then saves a short summary there. The upload path is not in Fly's docs, so it tries the connector's example and then Box's own paths; not yet run live.
+6. Optional, **Google Workspace**: needs your own Google OAuth client. The dashboard walks you through it. Press **Save** on its page after signing in.
+7. Within 30 seconds `/health` shows them as `true`. No restart needed. To see what the Sprite can reach:
    `fly sprites exec -s companion -- sprite-env connectors list`
 
 Docs: https://docs.fly.io/sprites/sprites-2/connectors and https://docs.fly.io/sprites/concepts/connectors

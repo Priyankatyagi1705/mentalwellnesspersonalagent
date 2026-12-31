@@ -157,3 +157,24 @@ export async function clouds(date, when) {
   if (!Object.values(c).every(Number.isFinite)) throw new Error('no forecast for that hour yet');
   return c;
 }
+
+/**
+ * Box, upload one small text file. Box serves uploads from its own host, and Fly's docs do not say how the connector routes that,
+ * so use the path in the connector's own example first, then Box's two documented paths. A 404 moves on; anything else stops.
+ */
+export async function saveCopy(con, name, text) {
+  const { url, snippet = '' } = con.found.box ?? {};
+  const own = [...snippet.matchAll(/https?:\/\/[^\s"'\\]+/g)].map((m) => m[0]).find((u) => u.startsWith(url + '/') && /files\/content$/.test(u))?.slice(url.length);
+  for (const path of [...new Set([own, '/api/2.0/files/content', '/2.0/files/content'].filter(Boolean))]) {
+    const body = new FormData();
+    body.append('attributes', JSON.stringify({ name, parent: { id: '0' } })); // Box wants attributes before the file
+    body.append('file', new Blob([text], { type: 'text/plain' }), name);
+    try {
+      const j = await (await con.call('box', path, { body, timeout: 12000 })).json();
+      const id = j?.entries?.[0]?.id;
+      if (!id) throw new Error('Box did not confirm the file');
+      return { id: String(id), path };
+    } catch (e) { if (e.status !== 404) throw e; }
+  }
+  throw new Error('Box has no upload path here');
+}

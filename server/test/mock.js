@@ -9,7 +9,7 @@ function vector(text) { // words hashed into 1024 numbers, so alike notes really
 }
 const cos = (a, b) => { let d = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { d += a[i] * b[i]; x += a[i] ** 2; y += b[i] ** 2; } return d / Math.sqrt(x * y); };
 
-export async function mock({ slow = 0, providers = ['deepgram', 'pinecone', 'anthropic', 'google_workspace'] } = {}) {
+export async function mock({ slow = 0, providers = ['deepgram', 'pinecone', 'anthropic', 'box', 'google_workspace'] } = {}) {
   const m = { calls: [], fail: {}, providers, transcript: 'I’m fine. I just keep reading his old texts again.', phrases: null, index: null, vectors: new Map(), shape: 'connections', clouds: { low: 12, mid: 44, high: 61 } };
   const server = createServer(async (req, res) => {
     const bits = []; for await (const b of req) bits.push(b);
@@ -30,6 +30,7 @@ export async function mock({ slow = 0, providers = ['deepgram', 'pinecone', 'ant
     m.calls.push({ to: provider, path, query: url.search, method: req.method, headers: req.headers, json, bytes: raw.length });
     if (m.fail[provider]) return send(m.fail[provider], { error: 'mock failure' });
     if (provider === 'deepgram') { await wait(slow && 640); return send(200, { metadata: { duration: 4.2 }, results: { channels: [{ alternatives: [{ transcript: m.transcript }] }] } }); }
+    if (provider === 'box') return path === '/2.0/files/content' ? (m.boxed = raw.toString(), send(201, { entries: [{ id: '777' }] })) : send(404, {});
     if (provider === 'anthropic') {
       await wait(slow && 820);
       return send(200, { content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: m.phrases ?? JSON.stringify({ sunset: `${/\d+:\d\d PM/.exec(json.messages[0].content)[0]}, songs on, windows down`, space: 'The night is all yours', own: 'Surprise me with your idea' }) }] });

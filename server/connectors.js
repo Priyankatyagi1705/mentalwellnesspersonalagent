@@ -9,6 +9,7 @@ const KINDS = {
   deepgram: /deepgram/i,
   pinecone: /pinecone/i,
   claude: /anthropic|\bclaude/i,
+  box: /^box$|\bbox\b/i,
   google: /google[_\s-]?(workspace|calendar)|\bgcal\b/i,
 };
 const list = (x) => (Array.isArray(x) ? x.filter((c) => c && typeof c === 'object') : x && typeof x === 'object' ? Object.entries(x).map(([k, v]) => (v && typeof v === 'object' ? { provider: k, ...v } : null)).filter(Boolean) : []);

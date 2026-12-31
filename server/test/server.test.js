@@ -36,9 +36,10 @@ describe('on its own, no connectors', () => {
   let a; before(async () => { a = await up('http://127.0.0.1:9/none'); }); after(() => a.close());
   beforeEach(() => a.post('/reset', {}));
 
+  test('POST /copy says so when Box is not connected', async () => { assert.equal((await a.post('/copy', {})).body.code, 'no_box'); });
   test('GET /health is honest', async () => {
     const { body, headers } = await a.get('/health');
-    assert.deepEqual(body, { ok: true, sprite: null, connectors: { deepgram: false, pinecone: false, claude: false, google: false } });
+    assert.deepEqual(body, { ok: true, sprite: null, connectors: { deepgram: false, pinecone: false, claude: false, box: false, google: false } });
     assert.equal(headers.get('access-control-allow-origin'), '*');
   });
   test('GET /pattern counts the stored nights', async () => {
@@ -145,10 +146,19 @@ describe('through the pretend gateway', () => {
   beforeEach(async () => { m.fail = {}; m.phrases = null; m.events = null; await a.post('/reset', {}); await new Promise((r) => setTimeout(r, 30)); m.calls.length = 0; });
 
   test('found all four, made the index in the Starter region', async () => {
-    assert.deepEqual((await a.get('/health')).body.connectors, { deepgram: true, pinecone: true, claude: true, google: true });
+    assert.deepEqual((await a.get('/health')).body.connectors, { deepgram: true, pinecone: true, claude: true, box: true, google: true });
     assert.equal((await a.get('/health')).body.sprite, null); // a pretend gateway is not a Sprite
     assert.equal(m.vectors.size, 8); assert.equal(m.index.dimension, 1024);
     assert.ok(logs.some((l) => l.includes('deepgram (deepgram)') && l.includes('slack')));
+  });
+
+  test('POST /copy puts what was learned in Box, and no private words', async () => {
+    const said = 'Purple giraffe secret'; await a.post('/note', { text: said });
+    await a.post('/checkin', { answer: 'better', picked: ['sunset'] });
+    const r = await a.post('/copy', {});
+    assert.equal(r.status, 200); assert.equal(r.body.via, 'box'); assert.equal(r.body.id, '777');
+    assert.match(m.boxed, /name="attributes"[\s\S]*name="file"/); assert.match(m.boxed, /helped \d+ of \d+ times/); assert.ok(!m.boxed.includes(said));
+    m.fail.box = 500; assert.equal((await a.post('/copy', {})).status, 502); delete m.fail.box;
   });
   test('voice goes to Deepgram, then Pinecone', async () => {
     const { body } = await a.post('/note', WAV, 'audio/wav');
