@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Companion",
+    "slug": "companion",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.companion.hackmas",
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Companion records only while you hold the button."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0b1730",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "scheme": "companion",
+    "backgroundColor": "#0b1730",
+    "plugins": [
+      "expo-font",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Companion records only while you hold the button."
+        }
+      ],
+      "expo-notifications"
+    ]
+  }
+}
