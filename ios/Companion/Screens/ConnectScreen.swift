@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
     @State private var importing = false
     @State private var busy: SourceKind?
     @State private var lastOn: Date?
+    @State private var turningOn = false
 
     private struct Source { var kind: SourceKind; var name: String; var why: String; var tint: Color }
     private var sources: [Source] { [
@@ -21,8 +22,10 @@ import UniformTypeIdentifiers
 
     var body: some View {
         Page {
+            SetupBar(step: 1) { store.go(.welcome) }
             HeadRow(text: "What can I read?", support: "Only what you turn on.", mood: lastOn == nil ? .curious : .happy)
             VStack(spacing: 0) {
+                everything
                 ForEach(Array(sources.enumerated()), id: \.element.kind) { i, s in
                     row(s).reveal(0.05 + Double(i) * 0.05)
                 }
@@ -30,7 +33,6 @@ import UniformTypeIdentifiers
                 Text("You can delete any of this later.").font(.small).foregroundStyle(Ink.soft)
                     .frame(maxWidth: .infinity).padding(.top, 4).padding(.bottom, 10)
             }
-            .padding(.top, 6)
             .background(Ink.card, in: .rect(cornerRadius: 28))
             .padding(.top, 18)
         } footer: {
@@ -44,6 +46,40 @@ import UniformTypeIdentifiers
             guard new > old else { return }
             Haptic.tap(); let now = Date(); lastOn = now
             Task { try? await Task.sleep(for: .seconds(1.4)); if lastOn == now { lastOn = nil } }
+        }
+    }
+
+    /// One switch for the lot. The chat still has to be picked, so that comes last.
+    private var available: [SourceKind] {
+        sources.map(\.kind).filter { store.sampleMode || ![.journal, .notes, .music].contains($0) }
+    }
+    private var allOn: Bool { available.allSatisfy(store.connected.contains) }
+    private var everything: some View {
+        Button { allOn ? available.forEach(store.turnOff) : turnOnAll() } label: {
+            HStack {
+                Text(allOn ? "Everything is on" : "Turn on all").font(.lead)
+                Spacer(minLength: 6)
+                if turningOn { ProgressView().controlSize(.small).frame(width: 52) } else { Knob(on: allOn) }
+            }
+            .padding(.horizontal, 16).frame(minHeight: 54).background(Ink.sun.opacity(allOn ? 0.75 : 0.4)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(busy != nil || turningOn)
+        .clipShape(.rect(topLeadingRadius: 28, topTrailingRadius: 28))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Turn on all sources").accessibilityValue(allOn ? "On" : "Off").accessibilityAddTraits(.isToggle)
+        .accessibilityAction { allOn ? available.forEach(store.turnOff) : turnOnAll() }
+        .padding(.bottom, 4)
+    }
+    private func turnOnAll() {
+        guard !turningOn else { return }
+        turningOn = true
+        Task {
+            for kind in available where kind != .messages && !store.connected.contains(kind) {
+                busy = kind
+                await store.connect(kind)
+            }
+            busy = nil; turningOn = false
+            if !store.connected.contains(.messages) { importing = true }
         }
     }
 
@@ -63,7 +99,7 @@ import UniformTypeIdentifiers
                 Spacer(minLength: 6)
                 if busy == s.kind { ProgressView().controlSize(.small).frame(width: 52) } else { Knob(on: on) }
             }
-            .padding(.vertical, 9).padding(.horizontal, 16).contentShape(Rectangle())
+            .padding(.vertical, 6).padding(.horizontal, 16).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(busy != nil)
         .accessibilityElement(children: .ignore)
@@ -81,7 +117,7 @@ import UniformTypeIdentifiers
             }
             Spacer()
         }
-        .foregroundStyle(Ink.soft).padding(.vertical, 9).padding(.horizontal, 16).accessibilityElement(children: .combine)
+        .foregroundStyle(Ink.soft).padding(.vertical, 6).padding(.horizontal, 16).accessibilityElement(children: .combine)
     }
     private func toggle(_ kind: SourceKind, _ on: Bool) {
         if on { Haptic.tap(); store.turnOff(kind); return }

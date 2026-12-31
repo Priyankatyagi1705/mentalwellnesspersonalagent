@@ -69,12 +69,14 @@ import SwiftUI
     }
 
     private func panel(_ k: Double) -> some View {
-        let total = store.plan?.place?.walkMinutes ?? 10, songs = store.plan?.songs ?? []
+        // Too far to walk to: it is a walk once you are there.
+        let place = store.firstPlace, near = (place?.walkMinutes ?? 10) <= 40
+        let total = near ? place?.walkMinutes ?? 10 : 25, songs = store.plan?.songs ?? []
         return HStack(spacing: 16) {
             RouteMap(progress: k).frame(width: 96, height: 96).clipShape(.rect(cornerRadius: 20)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(max(1, total - Int(k * Double(total)))) min left").font(.title).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText())
-                if let place = store.plan?.place { Text("to \(place.name)").font(.copy).foregroundStyle(Ink.soft) }
+                if let place { Text(near ? "to \(place.name)" : "around \(place.name)").font(.copy).foregroundStyle(Ink.soft) }
                 if !songs.isEmpty {
                     Label(songs[min(songs.count - 1, Int(k * Double(songs.count)))], systemImage: "music.note").font(.small).lineLimit(1)
                         .contentTransition(.opacity).padding(.top, 4).accessibilityLabel("Song for this part: \(songs[min(songs.count - 1, Int(k * Double(songs.count)))])")

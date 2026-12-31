@@ -236,6 +236,23 @@ extension Animation {
     }
 }
 
+/// Setup is three short steps, and you can always go back one.
+@MainActor struct SetupBar: View {
+    var step: Int
+    var back: () -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 18, weight: .bold)).target() }
+                .buttonStyle(.plain).padding(.leading, -14).accessibilityLabel("Back")
+            ForEach(1 ... 3, id: \.self) { i in
+                Capsule().fill(i <= step ? Ink.peach : Ink.card).frame(height: 8)
+            }
+            Color.clear.frame(width: 30, height: 1)
+        }
+        .frame(height: 44).padding(.top, -10).padding(.bottom, 4)
+        .accessibilityElement(children: .contain).accessibilityLabel("Step \(step) of 3")
+    }
+}
 @MainActor struct TopBar<Trailing: View>: View {
     var backTitle = "Back"
     var back: (() -> Void)?

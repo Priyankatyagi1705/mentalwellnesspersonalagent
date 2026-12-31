@@ -108,7 +108,6 @@ extension Store {
             confirming = Task { do { for try await _ in client.feedback(insightId: insight.id, right: true, text: nil) {} } catch {} }
         }
         go(.home)
-        notifier.askPermission()
         await preparePlan()
     }
 
@@ -236,6 +235,16 @@ extension Store {
             try await client.choose(planId: plan.id, picked: plan.items.map(\.id).filter(chosen.contains), space: false)
             picksSent = (plan.id, chosen)
         } catch {}      // acceptPlan tries again
+    }
+
+    /// Where the evening starts: the first chosen idea that has a place.
+    var firstPlace: Place? {
+        guard let plan else { return nil }
+        let chosen = plan.items.filter { picked.isEmpty || picked.contains($0.id) }.sorted { $0.at < $1.at }
+        for id in chosen.compactMap(\.placeId) {
+            if let p = signals.places.first(where: { $0.id == id }) ?? (plan.place?.id == id ? plan.place : nil) { return p }
+        }
+        return plan.place
     }
 
     /// Starting the walk. Picks go out here only if they changed or never arrived.
@@ -408,8 +417,8 @@ extension Store {
         talkTask?.cancel()
         let id = UUID(); talkID = id
         talk = .thinking
-        // "night": the ten-second talk on Home. It wants a short "I hear you", never advice.
-        let context = stage == .home && lateHour ? "night" : stage.rawValue
+        // "night": the ten-second talk on Home, day or night. It wants a short "I hear you", never advice.
+        let context = stage == .home ? "night" : stage.rawValue
         let task = Task { @MainActor [self] in
             @MainActor func run(_ client: AgentClient) async throws -> String? {
                 var link: String?

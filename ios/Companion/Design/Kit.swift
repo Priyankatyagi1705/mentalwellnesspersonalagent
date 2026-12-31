@@ -165,6 +165,21 @@ struct Chip: View {
 
 /// A big colourful choice. Picking it fills the card from the icon outward, bounces the icon and draws the check.
 /// Use one of the accent tints: Ink.sun, .sky, .leaf, .lilac, .blush.
+/// Square on purpose: a round mark reads as "pick one", a box reads as "pick any".
+struct CheckBox: View {
+    var on: Bool
+    @Environment(\.accessibilityReduceMotion) private var still
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Ink.soft.opacity(0.55), lineWidth: 2).opacity(on ? 0 : 1)
+            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Ink.cream).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0)
+                .animation(.spring(response: 0.34, dampingFraction: 0.5), value: on)
+            CheckShape().trim(from: 0, to: on ? 1 : 0).stroke(Ink.card, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).padding(8).opacity(on ? 1 : 0)
+                .animation(.easeOut(duration: 0.24).delay(on && !still ? 0.12 : 0), value: on)
+        }
+        .frame(width: 28, height: 28).accessibilityHidden(true)
+    }
+}
 struct OptionCard: View {
     var title: String
     var detail: String
@@ -191,13 +206,7 @@ struct OptionCard: View {
                 }
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
-                ZStack {
-                    Circle().strokeBorder(Ink.line, lineWidth: 2).opacity(selected ? 0 : 1)
-                    Circle().fill(Ink.cream).scaleEffect(selected ? 1 : 0.2).opacity(selected ? 1 : 0).animation(.spring(response: 0.34, dampingFraction: 0.5), value: selected)
-                    CheckShape().trim(from: 0, to: selected ? 1 : 0).stroke(Ink.card, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).padding(8).opacity(selected ? 1 : 0)
-                        .animation(.easeOut(duration: 0.24).delay(selected && !still ? 0.12 : 0), value: selected)
-                }
-                .frame(width: 28, height: 28)
+                CheckBox(on: selected)
             }
             .padding(.horizontal, 14).padding(.vertical, 13).frame(maxWidth: .infinity, minHeight: 74)
             .background {

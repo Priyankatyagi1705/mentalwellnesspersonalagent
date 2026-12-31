@@ -1,7 +1,7 @@
 // What the agent can do. Every tool is ordinary code over what this person shared.
 // Each run returns: out (for the model), step (what the phone shows), and sometimes a finding the insight can cite.
 import * as P from './patterns.mjs';
-import { weekdayName, weekdayOf, clock, local, daysBetween } from './time.mjs';
+import { span, weekdayName, weekdayOf, clock, local, daysBetween } from './time.mjs';
 import { getSky } from './partners/sky.mjs';
 import { checkDraft, checkInsight, checkPlan, mentions } from './verify.mjs';
 
@@ -72,7 +72,7 @@ export const READING = {
       const groups = byWeekday(items, l => ({ hours: l.map(n => n.hours) })), [day, g] = top(groups);
       const other = P.averageSleep(ctx.sig, n => !nights.some(s => s.day === n.day));
       return { out: { usual_hours: usual, average_other_nights: other, short_nights_by_weekday: groups }, finding: { name: 'short_sleep', source: 'sleep', numbers: [usual, other], items: items.map(n => ({ day: n.day, value: n.hours })) },
-        step: { source: 'sleep', title: 'Compared your nights', detail: `${day}s: ${Math.min(...g.hours)} to ${Math.max(...g.hours)} hours. Other nights: about ${other}` } };
+        step: { source: 'sleep', title: 'Compared your nights', detail: `${day}s: ${span(g.hours)} hours. Other nights: about ${other}` } };
     },
   },
   read_journal: {
@@ -139,7 +139,7 @@ export const PLANNING = {
       if (ctx.lat == null || ctx.lon == null) return { out: { error: 'no location shared' }, step: { source: 'sky', title: 'Skipped the sky', detail: 'No location shared' } };
       const { clouds, ...sky } = await (ctx.getSky ?? getSky)({ lat: ctx.lat, lon: ctx.lon, day: ctx.day, tz: ctx.tz });
       ctx.sky = sky;
-      return { out: { ...sky, clouds }, step: { source: 'sky', title: sky.live ? `Checked ${weekdayName(weekdayOf(ctx.day))}'s sky` : 'Worked out the sunset', detail: sky.summary } };
+      return { via: { partner: 'open-meteo', status: sky.live ? 'live' : 'local' }, out: { ...sky, clouds }, step: { source: 'sky', title: sky.live ? `Checked ${weekdayName(weekdayOf(ctx.day))}'s sky` : 'Worked out the sunset', detail: sky.summary } };
     },
   },
   nearby_places: {
@@ -173,8 +173,8 @@ export const PLANNING = {
     description: 'Past moments that felt like this one, in their own words.',
     parameters: obj({ feeling: str('a few words describing the hard moment') }),
     async run({ feeling }, ctx) {
-      const all = moments(ctx.sig, ctx.tz), { found } = await ctx.recall(all, String(feeling ?? '').slice(0, 200));
-      return { out: found.map(m => ({ day: m.day, text: cut(m.text, 200) })), step: { source: 'memory', title: 'Remembered similar nights', detail: found.length ? `${count(found.length, 'moment')} that felt like this` : 'Nothing quite like it' } };
+      const all = moments(ctx.sig, ctx.tz), { found, by } = await ctx.recall(all, String(feeling ?? ctx.feeling).slice(0, 200));
+      return { via: { partner: 'pinecone', status: by === 'pinecone' ? 'live' : 'local' }, out: found.map(m => ({ day: m.day, text: cut(m.text, 200) })), step: { source: 'memory', title: 'Remembered similar nights', detail: found.length ? `${count(found.length, 'moment')} that felt like this` : 'Nothing quite like it' } };
     },
   },
   draft_message: {

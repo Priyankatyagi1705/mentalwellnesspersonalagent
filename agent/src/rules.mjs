@@ -3,7 +3,7 @@
 import { runTool } from './agent.mjs';
 import { onWeekday } from './verify.mjs';
 import { READING, PLANNING, SUBMIT_INSIGHT, SUBMIT_PLAN, mentions } from './tools.mjs';
-import { weekdayName, weekdayOf, clock, hhmm, toHours, local } from './time.mjs';
+import { span, weekdayName, weekdayOf, clock, hhmm, toHours, local } from './time.mjs';
 
 const n = (count, one) => `${count} ${one}${count === 1 ? '' : 's'}`;
 const time = hours => `${String(Math.floor(hours)).padStart(2, '0')}:${String(Math.round((hours % 1) * 60)).padStart(2, '0')}`;
@@ -19,7 +19,7 @@ export async function insightByRules(ctx) {
   const facts = {
     late_messages: items => [`${n(items.length, 'late-night text')} on ${day}s`],
     heavy_messages: items => ctx.findings.has('late_messages') ? [] : [`${n(items.length, 'heavier text')} on ${day}s`, inTheirWords(items.at(-1).text, day)],
-    short_sleep: items => [`Slept ${Math.min(...items.map(i => i.value))} to ${Math.max(...items.map(i => i.value))} hours ${best.part === 'morning' ? 'the night before' : 'those nights'}`],
+    short_sleep: items => [`Slept ${span(items.map(i => i.value))} hours ${best.part === 'morning' ? 'the night before' : 'those nights'}`],
     journal: items => [`You wrote about it on ${n(new Set(items.map(i => i.day)).size, day)}`, inTheirWords(items.at(-1).text, day)],
     notes: items => [`${n(items.length, 'note')} written on ${day}s`, inTheirWords(items.at(-1).text, day)],
     stopped_plans: items => [`${items.at(-1).text} used to be on ${day}s`],
@@ -49,7 +49,7 @@ export async function planByRules(ctx) {
   const placeHelp = helps('place')[0];
   const place = sig.places.find(p => placeHelp && (mentions(`${placeHelp.title} ${placeHelp.detail}`, p.name) || mentions(p.name, placeHelp.title))) ?? [...sig.places].sort((a, b) => a.driveMinutes - b.driveMinutes)[0];
   if (place) {
-    const start = sunset && sunset - 0.5 >= earliest ? sunset - 0.5 : Math.max(earliest, w.startHour - (evening ? 1 : 0));
+    const start = sunset && sunset - 0.5 >= earliest ? sunset - 0.5 : Math.max(earliest, w.startHour - (evening ? 1 : 0.5));
     const way = place.walkMinutes <= 25 ? `${place.walkMinutes} minutes on foot` : `${place.driveMinutes} minutes by car`;
     items.push({ time: time(start), kind: 'walk', title: `Fresh air at ${place.name}`.slice(0, 48), detail: `It is ${way}.${sunset && ctx.sky ? ` The sun sets at ${clock(sunset)}.` : ' Even a short loop counts.'}`, placeId: place.id, ...(placeHelp ? { helpId: placeHelp.id } : {}) });
   }
