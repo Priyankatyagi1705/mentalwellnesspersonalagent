@@ -45,7 +45,7 @@ export function createRecall(gateway) {
         const res = await request(`${space(session)}/documents/search`, { top_k: k, score_by: [{ type: 'embed', fields: ['text'], query }], include_fields: ['kind'] });
         const body = await res.json(), hits = body.matches ?? [];
         // Only moments we still hold are returned: a vector never brings back something that was forgotten.
-        const found = hits.map(h => moments.find(m => m.id === (h._id ?? h.id))).filter(Boolean);
+        const found = hits.map(h => { const m = moments.find(m => m.id === (h._id ?? h.id)); return m && { ...m, score: h._score ?? h.score }; }).filter(Boolean);
         if (found.length) return { by: 'pinecone', found };
       } catch { /* fall through to the local search */ }
       return { by: 'local', found: similarLocally(moments, query, k) };

@@ -14,8 +14,9 @@ EXISTING=$("$FLY" sprites list -o "$ORG")   # a failure here stops the script ra
 grep -qx "$SPRITE" <<<"$EXISTING" || "$FLY" sprites create -o "$ORG" "$SPRITE" --skip-console --max-cpus 2 --max-ram-gb 2
 
 echo "Copying the code"
-in_sprite sh -c "rm -rf $HOME_DIR/agent && mkdir -p $HOME_DIR/agent/src"
+in_sprite sh -c "rm -rf $HOME_DIR/agent && mkdir -p $HOME_DIR/agent/src $HOME_DIR/agent/public"
 "$FLY" sprites file push -o "$ORG" -s "$SPRITE" -p -r "$HERE/src" "$HOME_DIR/agent/src" >/dev/null
+"$FLY" sprites file push -o "$ORG" -s "$SPRITE" -p -r "$HERE/public" "$HOME_DIR/agent/public" >/dev/null
 "$FLY" sprites file push -o "$ORG" -s "$SPRITE" "$HERE/package.json" "$HOME_DIR/agent/package.json" >/dev/null
 
 echo "Starting the service"
@@ -38,3 +39,5 @@ umask 077
 KEY=$(in_sprite cat /home/sprite/companion-data/app-key | tr -d '\r\n') URL="$URL" node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ baseURL: process.env.URL, key: process.env.KEY }) + "\n", { mode: 0o600 })' "$SECRETS"
 echo "Live at $URL"
 curl -fsS "$URL/healthz"; echo
+echo "Watch it think (private link, for your own screen):"
+SECRETS="$SECRETS" node -e 'const s=JSON.parse(require("fs").readFileSync(process.env.SECRETS));const k=require("crypto").createHmac("sha256",s.key).update("live page").digest("base64url").slice(0,24);console.log(s.baseURL+"/live#"+k)'

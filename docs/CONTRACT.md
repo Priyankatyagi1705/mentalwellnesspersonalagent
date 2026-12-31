@@ -67,3 +67,9 @@ Delete must also remove Pinecone vectors and Box files.
 - **Harder** at check-in puts real people first: call the trusted person, or 988 support.
 - **Mood:** bright, warm, hopeful. Daylight by default, sunset for the walk, cozy night for late hours.
 - Stage order: welcome, connect, helps, rules, reading, insight, home, plan, walk, checkin, learned.
+
+## Update 2: the live page (branch `combined`)
+- `GET /live` is a page for a laptop beside the phone: it shows the agent working as it happens. `deploy.sh` prints its private link. The key after `#` can only look, never change anything, and is not the app key.
+- `GET /live/mind` and `GET /live/trace?since=N` need header `X-Live-Key`. Events live in memory only. Dangerous words never appear, and forgetting on the phone clears it.
+- `POST /v1/checkin` also returns `goodEvenings` after "better": how many good evenings have been kept. One evening counts once, and it never goes down. For the star ending: 12 of them draw Companion.
+- Try it without a Sprite: `cd agent && node test/watch.mjs` (pretend services, invented person).

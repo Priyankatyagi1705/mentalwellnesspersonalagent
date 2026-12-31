@@ -9,6 +9,7 @@ import { DATA_DIR, SOURCES, emptySignals, newId } from './store.mjs';
 import { sessionNow } from './companion.mjs';
 import { moments } from './tools.mjs';
 import { rememberSignals, rememberChoice, rememberCheckin, rememberReply, forget } from './learn.mjs';
+import { liveKey } from './live.mjs';
 import { keepsake } from './keepsake.mjs';
 import { soundsDangerous, SAFETY_TEXT } from './safety.mjs';
 import { skyStatus, getSky } from './partners/sky.mjs';
@@ -66,8 +67,9 @@ export function cleanSignals(input) {
 }
 
 export function createHandler(app, { key, perMinute = 90 } = {}) {
-  const { store, gateway, model, voice, recall, keepsakes, identity, companion } = app;
-  const calls = limiter(perMinute, 60_000), agentRuns = limiter(20, 60_000), badKeys = limiter(20, 60_000), busy = new Set();
+  const { store, gateway, model, voice, recall, keepsakes, identity, companion, live } = app, viewKey = liveKey(key);
+  const calls = limiter(perMinute, 60_000), agentRuns = limiter(20, 60_000), badKeys = limiter(20, 60_000), looks = limiter(1200, 60_000), busy = new Set();
+  const pathIsLive = url => url.pathname.startsWith('/live');
   let probedAt = 0;
 
   /** A connector counts as live only after a real call worked, so newly added ones get one small call. */
@@ -97,13 +99,17 @@ export function createHandler(app, { key, perMinute = 90 } = {}) {
     const gone = new AbortController();
     res.on('close', () => { if (!res.writableFinished) gone.abort(); });
     res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
-    const send = event => { if (!res.destroyed) res.write(JSON.stringify(event) + '\n'); };
+    const send = event => { live.saw(s, event); if (!res.destroyed) res.write(JSON.stringify(event) + '\n'); };
     try { await work(send, gone.signal); }
     catch (e) { console.error('stream failed:', e.name); send({ type: 'error', message: 'Something went wrong on my side. Try once more?' }); }
     finally { busy.delete(s.id); send({ type: 'done' }); res.end(); }
   }
 
+  const LIVE = ['GET /live', 'GET /live/mind', 'GET /live/trace'];
   const routes = {
+    'GET /live': () => {},
+    'GET /live/mind': () => live.mind(),
+    'GET /live/trace': ({ url }) => live.since(Number(url.searchParams.get('since')) || 0),
     'GET /healthz': async () => {
       await gateway.refresh(); probe();
       return { ok: true, sprite: hostname(), model: model.name(), connector: gateway.base('openrouter') ? 'openrouter' : 'none',
@@ -171,18 +177,23 @@ export function createHandler(app, { key, perMinute = 90 } = {}) {
       const plan = planOf(s, body.planId), note = text(body.note, 1000, 'note', false).trim();
       need(['better', 'same', 'harder'].includes(body.feeling), 'feeling must be better, same or harder');
       if (note && soundsDangerous(note)) return { learned: [], safety: SAFETY_TEXT };
-      return { learned: rememberCheckin(store, s, plan, body.feeling, note) };
+      const learned = rememberCheckin(store, s, plan, body.feeling, note);
+      if (body.feeling !== 'better') return { learned };
+      const { goodEvenings } = store.updateSession(s.id, x => { x.goodDays = [...new Set([...(x.goodDays ?? []), plan.day])]; x.goodEvenings = x.goodDays.length; });
+      live.good(s, goodEvenings);
+      return { learned, goodEvenings };
     },
     'GET /v1/memory': ({ s }) => ({ memories: store.memories(s.id) }),
     'DELETE /v1/memory/:id': async ({ s, id }) => {
       const { found, vectors } = forget(store, s, id);
       need(found, 'No such memory', 404);
+      live.forget();
       if (vectors.length) await recall.forget(s.id, vectors);
       return { ok: true };
     },
     'DELETE /v1/session/:id': async ({ s }) => {
       const boxCopies = (s.keepsakes ?? []).length;
-      store.deleteSession(s.id); voice.forget(s.id);
+      store.deleteSession(s.id); voice.forget(s.id); live.forget();
       await recall.forget(s.id);
       // The Box connector cannot delete. Those files are the person's own, so say so rather than pretend.
       return { ok: true, ...(boxCopies ? { boxCopies, note: 'Copies you saved are still in your Box. Delete them there.' } : {}) };
@@ -233,10 +244,14 @@ export function createHandler(app, { key, perMinute = 90 } = {}) {
     const started = Date.now(), url = new URL(req.url, 'http://companion'), [route, id] = match(req.method, url.pathname);
     const from = req.headers['fly-client-ip'] ?? req.socket.remoteAddress;
     try {
-      need(calls(from), 'Too many requests, try again in a minute', 429);
+      need(pathIsLive(url) ? looks(from) : calls(from), 'Too many requests, try again in a minute', 429);
       need(route, 'Not found', 404);
       const ctx = { req, res, url, id };
-      if (route !== 'GET /healthz') {
+      if (LIVE.includes(route)) {
+        if (route === 'GET /live') return live.page(res);
+        if (!sameKey(req.headers['x-live-key'] ?? '', viewKey)) { need(badKeys(from), 'Too many tries', 429); throw new Problem(401, 'This link is not complete'); }
+      }
+      if (route !== 'GET /healthz' && !LIVE.includes(route)) {
         if (!sameKey(req.headers['x-companion-key'] ?? '', key)) { need(badKeys(from), 'Too many tries', 429); throw new Problem(401, 'Wrong or missing key'); }
         if (req.method === 'POST') {
           const type = (req.headers['content-type'] ?? '').split(';')[0], isAudio = route === 'POST /v1/talk' && type !== 'application/json';
@@ -254,7 +269,7 @@ export function createHandler(app, { key, perMinute = 90 } = {}) {
       if (!res.headersSent) res.writeHead(e.status && e instanceof Problem ? e.status : 500, { 'content-type': 'application/json' }).end(JSON.stringify({ error: e instanceof Problem ? e.message : 'Something went wrong' }));
       else res.end();
     }
-    console.log(route ?? 'unknown route', res.statusCode, `${Date.now() - started}ms`);   // never paths, ids or words
+    if (route !== 'GET /live/trace' && route !== 'GET /live/mind') console.log(route ?? 'unknown route', res.statusCode, `${Date.now() - started}ms`);   // never paths, ids or words
   };
 }
 
