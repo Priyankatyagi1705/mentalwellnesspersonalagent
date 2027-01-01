@@ -21,7 +21,8 @@ export function createRecall(gateway) {
   async function ensureIndex() {
     const list = await (await request('/indexes')).json();
     let index = list.indexes?.find(i => i.name === INDEX);
-    if (!index) await request('/indexes', { name: INDEX, schema: { fields: { text: { type: 'string', embed: {} }, kind: { type: 'string' }, day: { type: 'string' } } } });
+    // Only the field being searched is declared. Pinecone refuses plain labels here and indexes them by itself on upsert.
+    if (!index) await request('/indexes', { name: INDEX, schema: { fields: { text: { type: 'string', embed: {} } } } });
     for (let i = 0; i < 20 && !index?.status?.ready; i++) {
       await new Promise(r => setTimeout(r, 1500));
       index = await (await request(`/indexes/${INDEX}`)).json();
@@ -34,7 +35,7 @@ export function createRecall(gateway) {
     async save(session, moments) {
       await gateway.refresh();
       if (!gateway.base('pinecone') || !moments.length) return false;
-      ready ??= ensureIndex().catch(e => { ready = null; throw e; });
+      ready ??= ensureIndex().catch(e => { ready = null; console.error('pinecone index:', e.status ?? '', (e.body ?? e.message).slice(0, 300)); throw e; });   // Pinecone's own words, never the person's
       await ready;
       for (let i = 0; i < moments.length; i += 96)
         await request(`${space(session)}/documents/upsert`, { documents: moments.slice(i, i + 96).map(m => ({ _id: m.id, text: m.text, kind: m.kind, day: m.day })) });
@@ -53,7 +54,8 @@ export function createRecall(gateway) {
     async forget(session, ids) {
       await gateway.refresh();
       if (!gateway.base('pinecone')) return;
-      await request(`${space(session)}/documents/delete`, ids ? { ids } : { delete_all: true });
+      try { await request(`${space(session)}/documents/delete`, ids ? { ids } : { delete_all: true }, { expectFailure: true }); }
+      catch (e) { if (e.status !== 404) throw e; }   // nothing was ever stored there, so there is nothing left to forget
     },
     status: () => gateway.base('pinecone') && gateway.proven('pinecone') ? 'live' : 'local',
   };
