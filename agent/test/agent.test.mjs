@@ -11,6 +11,7 @@ import { soundsDangerous } from '../src/safety.mjs';
 import { claimsAnswer } from '../src/verify.mjs';
 import { prepareAll } from '../src/prepare.mjs';
 import { usualSunset, pinkChance } from '../src/partners/sky.mjs';
+import { createModel } from '../src/partners/openrouter.mjs';
 import { createIdentity } from '../src/partners/workos.mjs';
 import { generateKeyPairSync, sign } from 'node:crypto';
 
@@ -254,4 +255,18 @@ test('the trace shows the work and nothing about the person', async () => {
   assert.doesNotMatch(JSON.stringify(events), new RegExp(`Riya|Maya|Sam|${sessionId}`));
   assert.equal((await fetch(`${t.base}/v1/trace`)).status, 401);
   t.stop();
+});
+
+test('no model connected: the rules start at once. A busy model is still tried again', async () => {
+  const store = { partnerState: () => ({}), savePartnerState() {} }, ask = { messages: [], tools: [], timeout: 19_000 };
+  let calls = 0;
+  const gateway = base => ({ refresh: async () => {}, base: () => base, proven: () => false, call: async () => {
+    if (++calls === 1) throw Object.assign(new Error('busy'), { status: 429 });
+    return { json: async () => ({ choices: [{ message: { content: 'here' } }] }) };
+  } });
+  const from = Date.now();
+  await assert.rejects(createModel(gateway(null), store, ['m']).think(ask), /not connected/);
+  assert.ok(Date.now() - from < 500); assert.equal(calls, 0);
+  assert.equal((await createModel(gateway('http://gateway'), store, ['m']).think(ask)).content, 'here');
+  assert.equal(calls, 2);
 });

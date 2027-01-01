@@ -31,6 +31,7 @@ export function createModel(gateway, store, models = MODELS) {
     /** One turn of the loop. Returns the assistant message, or throws when no model can answer. */
     async think({ messages, tools, must, signal, timeout }) {
       await gateway.refresh();
+      if (!gateway.base('openrouter')) throw new Error('openrouter is not connected');   // nothing to wait for, so the built-in rules start at once
       const until = Date.now() + timeout;
       let last = new Error('no model can answer');
       // Free models are often busy for a moment, so go round a few times while there is time left.
