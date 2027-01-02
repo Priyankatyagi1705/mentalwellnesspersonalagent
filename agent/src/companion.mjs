@@ -134,6 +134,7 @@ Build 3 options (4 at most) from what helps them first, each good on its own and
       parameters: object({ ...SUBMIT_PLAN.parameters.properties, reply: { type: 'string', description: reply } }, [...SUBMIT_PLAN.parameters.required, 'reply']),
       async run({ reply: said, ...plan }) {
         const result = await SUBMIT_PLAN.run(plan, ctx);
+        if (ctx.plan && samePlan(ctx.plan, current)) { ctx.plan = null; return { out: { error: 'That plan is the same as the one they have. Change what they asked for. If it is not in the plan, call reply instead and say kindly that it is not there.' } }; }
         if (ctx.plan && say(said)) ctx.reply = 'Done. Have a look, and tell me if it fits.';
         return result;
       },
@@ -212,6 +213,7 @@ function checkReply(text, s, ctx) {
   if (/\b(moved|changed|updated|swapped|took .* out|removed)\b/i.test(text) && !ctx.plan && !ctx.correct) return 'Nothing has changed yet. Submit the change first, or do not say it changed.';
   return claimsAnswer(text, s.signals.people, confirmed);
 }
+const samePlan = (a, b) => { const key = p => JSON.stringify([p.items.map(i => [i.at, i.kind, i.title, i.placeId, i.person]), p.songs]); return key(a) === key(b); };
 /** A saved plan in the shape submit_plan takes, so the model edits rather than starts over. */
 function asSubmission(plan, s) {
   const items = plan.items.map(i => {

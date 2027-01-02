@@ -202,12 +202,28 @@ export const SUBMIT_INSIGHT = {
       fact: str('short observed fact, under 80 characters, only numbers seen in the tools, like "4 late-night texts to Sam"'), quote: str('optional, exact copy of a few of their words') }, ['finding', 'fact']) },
   }),
   run(input, ctx) {
-    const result = checkInsight(input, { patterns: ctx.patterns, findings: ctx.findings, id: ctx.newId(), told: ctx.told });
+    const result = checkInsight(input, { patterns: ctx.patterns, findings: ctx.findings, id: ctx.newId(), told: ctx.told, name: ctx.name });
     if (result.errors) return { out: { errors: result.errors } };
     ctx.insight = result.insight;
     return { out: { ok: true }, step: { source: 'thinking', title: 'Checked it against your data', detail: `${count(result.insight.evidence.length, 'fact')}, each one traced back` } };
   },
 };
+
+/** Fills in what the plan already makes plain, so a missing id or the wrong order is not a reason to refuse it. Adds no words and hides nothing the checks look for. */
+function tidyPlan(input, ctx) {
+  const { people, places, helps } = ctx.sig, trusted = people.filter(p => p.trusted);
+  const items = (Array.isArray(input.items) ? input.items : []).map(i => {
+    const item = { ...i }, text = `${i.title}. ${i.detail}`;
+    if (!item.personId) { const p = trusted.find(p => mentions(text, p.name)); if (p) item.personId = p.id; }
+    if (!item.helpId) {
+      const who = trusted.find(p => p.id === item.personId)?.name, where = places.find(p => p.id === item.placeId)?.name;
+      const help = helps.find(h => [who, where].some(n => n && mentions(h.title, n)) || (h.kind === 'music' && i.kind === 'music') || (h.kind !== 'person' && h.title && mentions(text, h.title)));
+      if (help) item.helpId = help.id;
+    }
+    return item;
+  });
+  return { ...input, items: items.sort((a, b) => String(a.time).localeCompare(String(b.time))) };
+}
 
 export const SUBMIT_PLAN = {
   description: 'Hand in 2 to 5 independent options in time order. It is checked; fix any errors it returns.',
@@ -220,14 +236,16 @@ export const SUBMIT_PLAN = {
     note: str('when an item asks someone: the short note that ASKS them, casual, naming day and the same time, like "Hey, are you free for dinner at 7 on Sunday?"'),
   }, ['title', 'intro', 'notification', 'items', 'songs']),
   async run(input, ctx) {
-    const asks = input.items?.find?.(i => i.personId);
+    input = tidyPlan(input, ctx);
+    const asks = input.items.find(i => i.personId), problems = [];
     if (asks && input.note) {
       const { out, step } = PLANNING.draft_message.run({ personId: asks.personId, text: input.note }, ctx);
-      if (!out.ok) return { out: { errors: out.errors ?? [out.error] } };
-      if (!ctx.shown.has(step.title)) { ctx.shown.add(step.title); await ctx.step(step); }
+      if (!out.ok) problems.push(...(out.errors ?? [out.error]));
+      else if (!ctx.shown.has(step.title)) { ctx.shown.add(step.title); await ctx.step(step); }
     }
     const result = checkPlan(input, { ...ctx, places: ctx.sig.places, people: ctx.sig.people, helps: ctx.sig.helps, id: ctx.newId() });
-    if (result.errors) return { out: { errors: result.errors } };
+    // Everything wrong is said at once. Each extra round costs the person seconds.
+    if (problems.length || result.errors) return { out: { errors: [...problems, ...(result.errors ?? []).filter(e => !problems.length || !e.startsWith('Write the note'))] } };
     ctx.plan = result.plan;
     return { out: { ok: true }, step: { source: 'thinking', title: 'Checked every detail', detail: result.plan.message ? 'Times fit, and nobody is asked without you' : 'Times fit, and nothing after 11 PM' } };
   },

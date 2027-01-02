@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const { baseURL, key } = JSON.parse(readFileSync(new URL('../../ios/Companion/App/Secrets.local.json', import.meta.url)));
 const who = process.argv[2] === 'dev' ? 'dev' : 'riya', record = process.argv.includes('--record');
 const person = (await import(`./${who}.mjs`))[who]();
-const headers = { 'x-companion-key': key, 'content-type': 'application/json' };
+const began = Date.now() - 2000, headers = { 'x-companion-key': key, 'content-type': 'application/json' };
 const call = async (method, path, body) => (await fetch(baseURL + path, { method, headers, body: body && JSON.stringify(body) })).json();
 
 async function stream(name, path, body) {
@@ -26,7 +26,10 @@ try {
   const insight = (await stream('understand', '/v1/understand', { sessionId })).find(e => e.insight)?.insight;
   if (process.argv.includes('--all')) await stream('feedback', '/v1/insight/feedback', { sessionId, insightId: insight.id, verdict: 'right' });
   const plan = (await stream('plan', '/v1/plan', { sessionId })).find(e => e.plan)?.plan;
-  await stream('talk', `/v1/talk?sessionId=${sessionId}&context=plan`, { text: process.env.SAY ?? 'Can we make dinner a bit earlier, like 6:30?' });
+  const times = p => p?.items.map(i => `${i.at.slice(11, 16)} ${i.title}`).join(' | ') ?? 'unchanged';
+  const walk = plan?.items.find(i => i.kind === 'walk'), say = process.env.SAY ?? (walk ? `Can we start the walk at ${walk.at.slice(11, 16) === '16:00' ? '3:30' : '4'}?` : 'Can we start the first one a little later?');
+  const moved = (await stream('talk', `/v1/talk?sessionId=${sessionId}&context=plan`, { text: say })).find(e => e.plan)?.plan;
+  console.log(`ASKED: ${say}\nBEFORE: ${times(plan)}\nAFTER:  ${times(moved)}`);
   if (process.argv.includes('--all')) {
     await stream('listen', `/v1/talk?sessionId=${sessionId}&context=home`, { text: 'Today was hard because I walked past our old place.' });
     const latest = await call('GET', `/v1/plan/latest?sessionId=${sessionId}`), now = latest.plan;
@@ -38,4 +41,6 @@ try {
     console.log('forget messages', await call('DELETE', `/v1/memory/source%3Amessages?sessionId=${sessionId}`), 'plan after:', (await call('GET', `/v1/plan/latest?sessionId=${sessionId}`)).plan);
   }
 } finally { console.log('delete', await call('DELETE', `/v1/session/${sessionId}`), 'then', await call('GET', `/v1/memory?sessionId=${sessionId}`)); }
+const refused = (await call('GET', '/v1/trace')).events?.filter(e => e.why && Date.parse(e.at) >= began) ?? [];
+console.log(`REFUSED AND SENT BACK: ${refused.length}`, refused.map(e => `${e.tool}: ${e.why}`));
 console.log((await call('GET', '/healthz')));

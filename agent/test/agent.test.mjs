@@ -270,3 +270,30 @@ test('no model connected: the rules start at once. A busy model is still tried a
   assert.equal((await createModel(gateway('http://gateway'), store, ['m']).think(ask)).content, 'here');
   assert.equal(calls, 2);
 });
+
+test('a plan is not refused for a missing id or the wrong order', async () => {
+  const loose = structuredClone(goodPlan); loose.items.reverse(); for (const i of loose.items) { delete i.personId; delete i.helpId; }
+  const t = await start({ model: scripted(readAll, [['submit_insight', goodInsight]], planTools, [['submit_plan', loose]]) }), sessionId = await t.join(riya());
+  await t.events('/v1/understand', { sessionId });
+  const plan = find(await t.events('/v1/plan', { sessionId }), 'plan').plan;
+  assert.equal(plan.title, 'A softer Sunday'); assert.equal(plan.items[0].kind, 'walk'); assert.equal(plan.items[1].person, 'maya'); assert.equal(plan.message.to, 'Maya');
+  t.stop();
+});
+
+test('"start the walk at 4" really moves it, and it never says something moved when nothing did', async () => {
+  const moved = structuredClone(goodPlan); moved.items[0].time = '16:00';
+  const before = [readAll, [['submit_insight', goodInsight]], planTools, [['submit_plan', goodPlan]]];
+  const model = scripted(...before, [['submit_plan', { ...moved, reply: 'Okay, the walk starts at 4 now.' }]], [['submit_plan', { ...moved, reply: 'I moved dessert for you.' }]], [['reply', { text: "There's no dessert in this plan yet. Want me to add one?" }]]);
+  const t = await start({ model }), sessionId = await t.join(riya()), say = text => t.events(`/v1/talk?sessionId=${sessionId}&context=plan`, { text });
+  await t.events('/v1/understand', { sessionId }); await t.events('/v1/plan', { sessionId });
+  const yes = await say('Can we start the walk at 4?');
+  assert.match(find(yes, 'plan').plan.items[0].at, /T16:00/); assert.equal(find(yes, 'reply').text, 'Okay, the walk starts at 4 now.');
+  const no = await say('Can we have dessert earlier?');
+  assert.match(model.seen.at(-1).at(-1).content, /same as the one they have/); assert.ok(!find(no, 'plan')); assert.match(find(no, 'reply').text, /no dessert/);
+  t.stop();
+});
+
+test('the insight speaks to the person, not about them', async () => {
+  const model = scripted(readAll, [['submit_insight', { ...goodInsight, headline: "Sunday evenings look like Riya's hardest time" }]], [['submit_insight', goodInsight]]), t = await start({ model }), sessionId = await t.join(riya());
+  assert.equal(find(await t.events('/v1/understand', { sessionId }), 'insight').insight.headline, goodInsight.headline); t.stop();
+});

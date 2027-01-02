@@ -43,7 +43,7 @@ function allowedNumbers(items, finding, pattern) {
 }
 
 /** Returns { errors } or { insight }. Sources and days are filled in from the finding, never taken from the model. */
-export function checkInsight(input, { patterns, findings, id, told }) {
+export function checkInsight(input, { patterns, findings, id, told, name }) {
   const errors = [];
   let pattern = patterns.find(p => p.weekday === input.weekday && input.startHour < p.endHour && input.endHour > p.startHour);
   if (!pattern && told?.weekday === input.weekday)   // the person corrected us: their word is enough, but we say we are less sure
@@ -76,6 +76,7 @@ export function checkInsight(input, { patterns, findings, id, told }) {
   if (evidence.length < (told ? 1 : 2)) errors.push('Give at least 2 pieces of evidence from different findings.');
   if (!input.headline || input.headline.length > 70) errors.push('headline must be 1 to 70 characters.');
   if (!mentions(input.headline ?? '', weekdayName(pattern.weekday)) && !mentions(input.headline ?? '', weekdayName(pattern.weekday) + 's')) errors.push(`headline must name ${weekdayName(pattern.weekday)}.`);
+  if (name && mentions(`${input.headline} ${input.why}`, name)) errors.push('Speak to them as "you" and "your", not by name.');
   if (!input.why || input.why.length > 260) errors.push('why must be 1 to 260 characters.');
   if (DIAGNOSIS.test(`${input.headline} ${input.why}`)) errors.push('Never diagnose or use clinical words.');
   if (!/\b(may|might|could|looks?|seems?|probably|perhaps|maybe)\b/i.test(input.why ?? '')) errors.push('why is a guess, so word it as one (may, seems, looks like).');
