@@ -19,7 +19,7 @@ final class CoreTests: XCTestCase {
 
     static func all() async {
         failures = []; count = 0
-        dates(); sample(); chats(); zip(); fixtures(); answers(); nights(); notifications(); launch()
+        dates(); sample(); chats(); zip(); fixtures(); answers(); nights(); notifications(); everyday(); notices(); launch()
         await story(); await fallback(); await realPerson(); await calmExits()
     }
     private static func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 0, _ min: Int = 0, _ s: Int = 0) -> Date {
@@ -42,13 +42,16 @@ final class CoreTests: XCTestCase {
             check((170 ... 240).contains(s.messages.count), "\(tag): \(s.messages.count) messages")
             check(s.messages.map(\.at) == s.messages.map(\.at).sorted(), "\(tag): messages in order")
             check(Set(s.messages.map(\.id)).count == s.messages.count, "\(tag): unique ids")
+            let two = life.messages(in: ["Sam", "Maya"])
+            check(Set(two.map(\.chat)) == ["Sam", "Maya"] && two.count > s.messages.count && two.map(\.at) == two.map(\.at).sorted() && Set(two.map(\.id)).count == two.count, "\(tag): two chats, in order")
             check(s.sleep.count == 35 && s.sleep.last?.day == Week.day(Week.at(now, -1, 12)), "\(tag): 35 nights ending last night")
             let short = s.sleep.filter { $0.hours < 5 }
-            check(short.count == 4 && short.allSatisfy { c.component(.weekday, from: Week.date(day: $0.day)!) == 1 }, "\(tag): four short Sundays")
+            let sundays = short.filter { c.component(.weekday, from: Week.date(day: $0.day)!) == 1 }
+            check(sundays.count == 4 && short.count == 7 && short.last?.day == s.sleep.last?.day, "\(tag): four short Sundays, and other bad nights")
             // A text at 00:24 belongs to the night before.
             let late = s.messages.filter { $0.fromMe && $0.at > Week.at(life.sunday, -30, 0) }.filter { let h = c.component(.hour, from: $0.at); return h >= 23 || h < 4 }
             let nights = Set(late.map { Week.day($0.at.addingTimeInterval(-6 * 3600)) })
-            check(nights == Set(short.map(\.day)), "\(tag): late texts fall on the short nights")
+            check(nights == Set(sundays.map(\.day)), "\(tag): late texts fall on the short nights")
             check(late.contains { c.component(.weekday, from: $0.at) == 2 } && late.contains { c.component(.weekday, from: $0.at) == 1 }, "\(tag): some after midnight")
             check(s.journal.filter { c.component(.weekday, from: $0.at) == 1 }.count == 2, "\(tag): two Sunday entries")
             check(s.calendar.filter { $0.title == "Dinner with Sam" }.count == 5, "\(tag): dinners stop five weeks ago")
@@ -61,6 +64,7 @@ final class CoreTests: XCTestCase {
     }
 
     static func chats() {
+        check(Words.list([]) == "" && Words.list(["Sam"]) == "Sam" && Words.list(["Sam", "Maya", "Mom"]) == "Sam, Maya and Mom", "names read as a list")
         let now = date(2026, 12, 31, 12)
         let iphone = "[12/20/26, 11:41:03\u{202F}PM] Sam: \u{200E}Messages and calls are end-to-end encrypted.\n[12/20/26, 11:41:03\u{202F}PM] Riya: made the sauce\nand there is so much: of it\n\u{200E}[12/21/26, 12:05:44\u{202F}AM] Sam: \u{200E}image omitted\n[12/21/26, 12:06:00\u{202F}AM] Sam: freeze some?"
         if let r = try? ChatImport.parse(iphone, fileName: "WhatsApp Chat - Sam", me: "Riya", now: now) {
@@ -164,6 +168,58 @@ final class CoreTests: XCTestCase {
         check(Words.toYou("Sunday's hard", name: "") == "Sunday's hard", "no name, no change")
     }
 
+    static func everyday() {
+        var o = Launch(); o.fixedNow = date(2027, 1, 1, 2, 7)
+        let s = Store.sample(.home, options: o)
+        check(s.rightNow == [.recall, .write, .breathe], "2 AM: nobody is sent out or asked to wake a friend")
+        s.keepMoment("I can't sleep"); s.tried(.breathe, helped: false)
+        check(s.note?.text == "I can't sleep" && s.moments.count == 1 && s.rightNow.last == .breathe, "what didn't help goes last")
+        s.tried(.write, helped: true)
+        check(s.helpedBefore(.write) && !s.helpedBefore(.breathe) && s.note?.text == "I can't sleep", "what helped is remembered")
+        o.fixedNow = date(2026, 12, 31, 14)
+        let day = Store.sample(.home, options: o)
+        check(day.rightNow.contains(.reach) && day.rightNow.contains(.outside) && day.someone?.name == "Maya", "by day: outside, and someone easy to be around")
+        check(day.rightNow.first == .recall && day.rightNow.last == .breathe, "their own good days first, breathing last")
+        check(day.goodDays.count == 4 && !day.goodDays.contains { $0.text.contains("Sam") }, "good days are theirs, and none is about Sam")
+        let need = HelpNeed.all
+        check(Set(need.map(\.id)).count == need.count && need.allSatisfy { !$0.title.contains("Maya") && !$0.title.contains("Thai") }, "what helps starts general")
+        let none = need.flatMap { $0.options(Signals()) }
+        check(!none.contains { $0.kind == "person" || $0.kind == "place" || $0.kind == "music" }, "names come only from what they connected")
+        let food = need.first { $0.id == "food" }!.options(day.signals)
+        check(food.first?.detail == "Little Lime Thai is 3 minutes away", "a favorite food finds the place nearby")
+    }
+
+    static func notices() {
+        let now = date(2027, 1, 1, 2, 7), life = SampleLife(now: now), m = life.moment
+        var s = life.everything
+        func ask(_ messages: [Message], _ pulse: [Pulse], at: Date? = nil, misses: [String: Int] = [:], last: Date? = nil) -> [Sign]? {
+            Notice.check(messages: messages, pulse: pulse, signals: s, now: at ?? now, misses: misses, last: last)?.reasons.map(\.sign)
+        }
+        check(ask(m.messages, m.pulse) == [.mention, .heart, .shortNight], "a name in the group, a fast heart and a short night line up")
+        check(ask(m.messages.filter { !$0.fromMe }, m.pulse) == nil, "at 2 AM it never wakes someone who isn't up")
+        check(ask([], m.pulse) == nil, "and a fast heart at 2 AM alone stays quiet")
+        check(ask(m.messages, m.pulse, last: now.addingTimeInterval(-3600)) == nil, "never twice in a day")
+        check(ask(m.messages, m.pulse, misses: ["mention": 1]) != nil, "after one \"not this time\" it takes three signs")
+        s.sleep = s.sleep.map { SleepNight(day: $0.day, hours: 7) }
+        check(ask(m.messages, []) == nil, "one sign alone stays quiet")
+        check(ask(m.messages, m.pulse) == [.mention, .heart], "two signs are enough")
+        check(ask(m.messages, m.pulse, misses: ["mention": 1]) == nil, "after one \"not this time\" two are not")
+        check(ask(m.messages, m.pulse.map { var p = $0; p.moving = true; return p }) == nil, "a fast heart on a walk means nothing")
+        let same = m.messages.map { var x = $0; x.text = x.text.replacingOccurrences(of: "Sam is", with: "the same people are"); return x }
+        check(ask(same, m.pulse) == nil, "\"same\" is not Sam")
+        let text = [Message(id: "t", at: now.addingTimeInterval(-60), chat: "Sam", fromMe: true, text: "you up?")]
+        check(ask(text, m.pulse) == [.lateText, .heart], "a late text to Sam counts")
+        check(!["Sam", "sad", "heart", "hard"].contains { Notice.lockScreen.contains($0) }, "the lock screen gives nothing away")
+        var o = Launch(); o.fixedNow = now
+        let st = Store.sample(.home, options: o)
+        st.arrived(messages: m.messages, pulse: m.pulse)
+        check(st.notice?.about == "Sam", "the store reaches out")
+        st.notThisTime()
+        check(st.notice == nil && st.misses == ["mention": 1], "waving it off is remembered, for what set it off")
+        st.arrived(messages: m.messages, pulse: m.pulse)
+        check(st.notice == nil, "and it does not ask again that day")
+    }
+
     static func launch() {
         let l = Launch(["app", "-stage", "plan", "-now", "2027-01-03T17:00:00-08:00", "-useSample", "NO", "-demoNotify", "4", "-autoplay", "-pace", "1.5", "-offline"])
         check(l.stage == .plan && l.fixedNow != nil && !l.useSample && l.demoNotify == 4 && l.autoplay && l.pace == 1.5 && l.offline, "launch arguments")
@@ -179,8 +235,9 @@ final class CoreTests: XCTestCase {
         s.name = "Riya"; s.topic = "A breakup"
         await s.begin()
         check(s.stage == .connect, "\(tag): connect")
-        await s.importChat(named: "Sam")
+        await s.importChats(["Sam", "Maya"])
         for k in SourceKind.allCases { await s.connect(k) }
+        check(Set(s.signals.messages.map(\.chat)) == ["Sam", "Maya"] && s.chats == ["Sam", "Maya"], "\(tag): two chats connected")
         check(s.connected.count == 7 && s.signals.sleep.count == 35, "\(tag): everything connected")
         s.setHelps(SampleLife(now: s.now).helps)
         async let once: Void = s.read()
@@ -231,7 +288,7 @@ final class CoreTests: XCTestCase {
         let dead = LiveAgent(AgentAddress(base: URL(string: "http://127.0.0.1:9")!, key: "test"))
         let s = Store(agent: dead, options: options(), pace: 0)
         await s.begin()
-        await s.importChat(named: "Sam")
+        await s.importChats(["Sam"])
         await s.read()
         check(s.offline && s.insight != nil && s.stage == .insight, "unreachable: recording takes over")
         check(s.insight?.evidence.allSatisfy { $0.source == "messages" } == true && s.insight?.confidence == "low", "unreachable: only what was shared, less sure")
@@ -258,7 +315,7 @@ final class CoreTests: XCTestCase {
 
     static func calmExits() async {
         let s = Store(agent: RecordedAgent(target: sunday, pace: 0.3), options: options(), pace: 0.3)
-        await s.begin(); await s.importChat(named: "Sam")
+        await s.begin(); await s.importChats(["Sam"])
         let reading = Task { await s.read() }
         try? await Task.sleep(for: .seconds(0.6))
         s.showSafety("Please call 988.")

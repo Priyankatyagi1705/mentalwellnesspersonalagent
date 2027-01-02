@@ -22,7 +22,7 @@ extension Store {
         guard !connected.contains(kind) else { return }
         problem = nil
         if sampleMode {
-            if kind == .messages { await importChat(named: "Sam"); return }
+            if kind == .messages { await importChats(["Sam"]); return }
             try? await Task.sleep(for: .seconds(0.45))
             let life = SampleLife(now: now)
             switch kind {
@@ -54,26 +54,29 @@ extension Store {
         } catch { problem = plain(error) }
     }
 
-    /// Sample chats: "Sam", "Maya", "Mom", "Work group".
-    func importChat(named: String) async {
+    /// Sample chats: "Sam", "Maya", "Mom", "Friends group".
+    func importChats(_ names: [String]) async {
         problem = nil
         try? await Task.sleep(for: .seconds(0.6))
         let life = SampleLife(now: now)
-        signals.messages = life.messages(in: named)
+        signals.messages = life.messages(in: names)
         signals.people = life.people
-        importedChat = named
+        chats = names
         connected.insert(.messages)
     }
 
-    /// A real WhatsApp export, .txt or .zip.
-    func importChatFile(_ url: URL) async {
+    /// Real WhatsApp exports, .txt or .zip, one per chat.
+    func importChatFiles(_ urls: [URL]) async {
         problem = nil
         let me = name, now = Date()
         do {
-            let r = try await Task.detached { try ChatImport.load(url, me: me, now: now) }.value
-            guard !r.messages.isEmpty else { throw AgentFailure.said("That chat has nothing from the last four months, so I can't learn from it.") }
-            signals.messages = r.messages
-            importedChat = r.chat
+            let all = try await Task.detached { try urls.map { try ChatImport.load($0, me: me, now: now) } }.value.filter { !$0.messages.isEmpty }
+            guard !all.isEmpty else { throw AgentFailure.said("There's nothing from the last four months there, so I can't learn from it.") }
+            // Each file numbers its own messages, so ids carry the chat's place too.
+            signals.messages = all.enumerated().flatMap { i, r in
+                r.messages.map { m in var m = m; if all.count > 1 { m.id = "\(i + 1)-\(m.id)" }; return m }
+            }.sorted { $0.at < $1.at }
+            chats = all.map(\.chat)
             connected.insert(.messages)
         } catch { problem = plain(error) }
     }
@@ -215,7 +218,9 @@ extension Store {
             p.items[i].detail = "\(person) said yes"
             let title = p.items[i].title
             if title.hasPrefix("Ask \(person) to ") {
-                let what = title.dropFirst("Ask \(person) to ".count)
+                let ask = String(title.dropFirst("Ask \(person) to ".count))
+                // "call you Sunday night" is just "Call" once it's settled, the same way the agent says it.
+                let what = ask.range(of: #"\b(dinner|lunch|brunch|breakfast|coffee|walk|call)\b"#, options: [.regularExpression, .caseInsensitive]).map { String(ask[$0]) } ?? ask
                 p.items[i].title = what.prefix(1).uppercased() + what.dropFirst() + " with \(person)"
             }
         case "declined": p.items[i].detail = "\(person) can't this time"
@@ -323,14 +328,14 @@ extension Store {
         var planGone = false, resend = false
         // Their own spoken words, wherever this phone still holds them.
         if !told.isEmpty, (m.title + m.detail).contains(told) || ref.hasSuffix("notes") { told = ""; resend = true }
-        if let n = note, (m.title + m.detail).contains(n.text) { note = nil }
+        moments.removeAll { !$0.text.isEmpty && (m.title + m.detail).contains($0.text) }
         switch m.kind {
         case "pattern": insight = nil; planGone = true
         case "source":
             let name = ref.replacingOccurrences(of: "source-", with: "")
             guard let kind = SourceKind.allCases.first(where: { $0.rawValue == name || $0.signalName == name }) else { break }
             signals.remove(kind); connected.remove(kind)
-            if kind == .messages { importedChat = nil }
+            if kind == .messages { chats = [] }
             if insight?.evidence.contains(where: { [kind.rawValue, kind.signalName].contains($0.source) }) == true { insight = nil }
             planGone = true
         case "person":
@@ -368,7 +373,7 @@ extension Store {
         // The trusted person's number, and anything else a screen kept.
         UserDefaults.standard.removeObject(forKey: "trustedPhone")
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
-        name = ""; topic = ""; told = ""; note = nil; connected = []; importedChat = nil; signals = Signals(); steps = []; insight = nil; plan = nil
+        name = ""; topic = ""; told = ""; moments = []; notice = nil; misses = [:]; lastNotice = nil; connected = []; chats = []; signals = Signals(); steps = []; insight = nil; plan = nil
         planPreparedBy = nil; picked = []; wantsSpace = false; messageStatus = .none; reply = nil; memories = []; learned = []; feeling = nil
         heard = ""; said = ""; talk = .idle; setup = nil; signalsSent = nil; picksSent = nil; confirming = nil; outgoing = nil
         offline = agent is RecordedAgent
@@ -472,7 +477,10 @@ extension Store {
                     case "heard":
                         heard = e.text ?? heard
                         if SafetyWords.found(in: heard) { showSafety(nil); return nil }
-                    case "reply": said = Words.spoken(e.text ?? ""); link = e.audioUrl
+                    case "reply":
+                        said = Words.spoken(e.text ?? ""); link = e.audioUrl
+                        // In the middle of the day, "you don't have to sort it out tonight" sounds off.
+                        if stage == .home, (5..<16).contains(hour) { said = said.replacingOccurrences(of: "tonight", with: "today") }
                     default: try handle(e)
                     }
                     if stage == .safety { return nil }

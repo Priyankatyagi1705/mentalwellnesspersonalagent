@@ -68,7 +68,7 @@ final class LevelTrace {
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 }
                 .padding(.leading, 8).padding(.trailing, 20).padding(.vertical, 8)
-                .background(Capsule().fill(Ink.card).shadow(color: Color(hex: 0x3A2160).opacity(0.14), radius: 14, y: 6))
+                .background(Capsule().fill(Ink.card).shadow(color: Color(hex: 0x7A4A1E).opacity(0.14), radius: 14, y: 6))
                 .overlay(Capsule().strokeBorder(listening ? Ink.peach : .clear, lineWidth: 2.5))
             }
         }
@@ -143,7 +143,7 @@ final class LevelTrace {
             #endif
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Ink.card).shadow(color: Color(hex: 0x3A2160).opacity(0.12), radius: 14, y: 6))
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Ink.card).shadow(color: Color(hex: 0x7A4A1E).opacity(0.12), radius: 14, y: 6))
     }
 
     // MARK: Touch

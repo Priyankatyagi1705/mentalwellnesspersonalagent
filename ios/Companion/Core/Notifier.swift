@@ -18,6 +18,17 @@ import UserNotifications
         asking = Task { _ = try? await center.requestAuthorization(options: [.alert, .sound]) }
     }
 
+    /// Right now, because signs lined up. The app decided that on its own, so the words say nothing about why.
+    func reachOut() {
+        guard let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Companion"
+        content.body = Notice.lockScreen
+        content.sound = .default
+        content.userInfo = ["open": Stage.home.rawValue]
+        center.add(UNNotificationRequest(identifier: "companion.notice", content: content, trigger: nil))
+    }
+
     /// Asks, and waits for the answer.
     func ask() async { askPermission(); await asking?.value }
 
@@ -132,7 +143,7 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler done: @escaping () -> Void) {
         let open = response.notification.request.content.userInfo["open"] as? String
         Task { @MainActor in
-            if open == Stage.checkin.rawValue { store?.openCheckin() } else { store?.openPlan() }
+            if open == Stage.checkin.rawValue { store?.openCheckin() } else if open == Stage.home.rawValue { store?.openNotice() } else { store?.openPlan() }
             done()
         }
     }

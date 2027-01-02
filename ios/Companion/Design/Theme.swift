@@ -16,34 +16,36 @@ extension Color {
         #endif
     }
 }
-/// Calm and plain: a cool near-white page, white cards, one deep green. Dark mode is the same idea at night.
-/// Green means "something to do". Amber means "a harder evening" and is never used for anything else.
+/// Like late afternoon light: a warm cream page, honey for what to do, brown words. Night is a lamp left on, never black.
+/// Honey means "something to do". Coral means "a harder evening" and is never used for anything else.
 enum Ink {
     /// Screen background.
-    static let night = Color(day: 0xF3F6F5, night: 0x0E1716)
+    static let night = Color(day: 0xFFF7E6, night: 0x1E1510)
     /// A step behind the background: wells, tracks.
-    static let deep = Color(day: 0xE6ECEA, night: 0x091110)
-    static let card = Color(day: 0xFFFFFF, night: 0x182422)
-    static let raised = Color(day: 0xEDF2F0, night: 0x22312E)
-    static let line = Color(day: 0xDBE3E0, night: 0x30423E)
+    static let deep = Color(day: 0xF8E6C6, night: 0x150E0A)
+    static let card = Color(day: 0xFFFEFA, night: 0x2D2119)
+    static let raised = Color(day: 0xFFF1D6, night: 0x3D2D21)
+    static let line = Color(day: 0xF1DFBF, night: 0x4D3A2B)
     /// Main text.
-    static let cream = Color(day: 0x14211E, night: 0xEEF4F2)
-    static let soft = Color(day: 0x53625D, night: 0xB3C2BD)
-    static let faint = Color(day: 0x66756F, night: 0x93A49E)
+    static let cream = Color(day: 0x3A2415, night: 0xFFF4E4)
+    static let soft = Color(day: 0x735640, night: 0xDCC6AE)
+    static let faint = Color(day: 0x866A53, night: 0xB79F88)
     /// The one accent. Fills only; for words use `peachText`.
-    static let peach = Color(day: 0x1E5E54, night: 0x7CC6B6)
-    static let peachText = Color(day: 0x1E5E54, night: 0x8BD1C2)
-    static let onPeach = Color(day: 0xFFFFFF, night: 0x0B211C)
-    static let paper = Color(day: 0xF1F4F2, night: 0xE4EAE7)
-    static let paperInk = Color(hex: 0x1F2E2A)
+    static let peach = Color(day: 0xFFC552, night: 0xFFC96B)
+    static let peachText = Color(day: 0x9A4A12, night: 0xFFD28A)
+    static let onPeach = Color(day: 0x3A2415, night: 0x33200F)
+    static let paper = Color(day: 0xFFF3DC, night: 0xFBEBD2)
+    static let paperInk = Color(hex: 0x3A2415)
     /// Charts: a harder evening, and every other one.
-    static let hard = Color(day: 0xC8702A, night: 0xE59A58)
-    static let hardText = Color(day: 0x9A4F14, night: 0xF0B27C)
-    static let usual = Color(day: 0xA9C1CC, night: 0x4D6E7D)
+    static let hard = Color(day: 0xDB6B44, night: 0xF08A63)
+    static let hardText = Color(day: 0xA33E1C, night: 0xFFAE8C)
+    static let usual = Color(day: 0xEFD29A, night: 0x8A6B47)
+    /// The light at the top of every screen.
+    static let glow = Color(day: 0xFFDB8C, night: 0x5A3417)
     // Quiet tints behind icons and chosen cards. `cream` text stays readable on every one, day and night.
-    static let sun = Color(day: 0xF5E6C4, night: 0x574724)
-    static let sky = Color(day: 0xD5E5EE, night: 0x27465A)
-    static let leaf = Color(day: 0xD5E8DE, night: 0x26503F)
-    static let lilac = Color(day: 0xE2E0F0, night: 0x3E3B62)
-    static let blush = Color(day: 0xF3DACE, night: 0x683B2D)
+    static let sun = Color(day: 0xFFE6A6, night: 0x66491F)
+    static let sky = Color(day: 0xFBE3CC, night: 0x573C2B)
+    static let leaf = Color(day: 0xFFE3A0, night: 0x63481F)
+    static let lilac = Color(day: 0xF7E0D6, night: 0x56382E)
+    static let blush = Color(day: 0xFBD9C6, night: 0x6B3A29)
 }

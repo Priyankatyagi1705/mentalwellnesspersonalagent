@@ -124,6 +124,10 @@ extension JSONEncoder {
 }
 
 enum Words {
+    /// "Sam", "Sam and Maya", "Sam, Maya and Mom".
+    static func list(_ names: [String]) -> String {
+        names.count < 2 ? names.first ?? "" : names.dropLast().joined(separator: ", ") + " and " + names.last!
+    }
     /// "16:00" becomes "4 PM", and "Sunday, 2027-01-03" becomes "Sunday".
     static func spoken(_ text: String) -> String {
         var s = text.replacingOccurrences(of: #",?\s*(\bon\s+)?\(?\b\d{4}-\d{2}-\d{2}\b\)?"#, with: "", options: .regularExpression)

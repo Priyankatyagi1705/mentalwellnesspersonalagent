@@ -1,8 +1,8 @@
 # Companion
 
-**It gets there first.**
+**The friend who's up at 2 AM.**
 
-Companion is a personal agent that learns when your hard moments usually hit, and gets ahead of them. Before the bad evening arrives, it has already set up something that helps, made for you and for that day.
+Companion is a personal agent that knows what's going on in your life, so you never have to explain it from the start. It's there to just listen, or to help you through it, any day and any hour. And when it sees a hard evening coming, it gets ready before you do.
 
 Built for the Fly.io [Hack-mas](https://fly.io/hackmas/) 2026 by Priyanka Tyagi and Sunny.
 
@@ -11,12 +11,21 @@ Built for the Fly.io [Hack-mas](https://fly.io/hackmas/) 2026 by Priyanka Tyagi 
 **[Watch the demo (3 minutes)](docs/video/companion-demo.mp4)**, recorded in the real app with the live agent.
 
 ## What it does
-1. **You choose what it reads.** One chat, your sleep, journal, calendar, notes, music and places. Nothing is on until you turn it on.
+1. **You choose what it reads.** The chats you pick, your sleep, journal, calendar, notes, music and places. Nothing is on until you turn it on.
 2. **It finds the pattern and shows its work.** "Sunday evenings look like your hardest time", with the dates and facts behind it. You can say "Not quite".
-3. **It prepares a few options.** A walk timed to the sunset, a note asking a friend to dinner, your own music. Pick any, or none.
-4. **It asks first.** Nothing is sent without a yes, and it never claims a friend is free. It asks them.
-5. **It stays close.** A nudge before each thing you chose, a check-in after, and you can leave it a voice note any time. Never late at night, and never with names or feelings on your lock screen.
-6. **It learns what helped,** and keeps that for next time. You can delete anything it knows.
+3. **It reaches out only when it matters.** No daily reminders. When signs line up, like your ex coming up in a group chat while your heart is racing, it says "I'm here if you want me" and tells you what it noticed.
+4. **It listens first, then offers something small.** A good day in your own words, ten minutes outside, a hello to a friend. It asks what helped and suggests that first next time.
+5. **It plans around the hard evening.** A walk timed to the sunset, dinner, a call with a friend. Pick any, or none.
+6. **It asks first.** Nothing is sent without a yes, and it never claims a friend is free. It asks them.
+7. **It forgets when you say so.** You can delete anything it knows.
+
+### How it avoids false alarms
+- One sign alone is never enough. It takes two, and a fast heart on a walk doesn't count.
+- At night it never wakes anyone. It speaks only to someone who is already up and typing.
+- At most once a day, with no names or feelings on the lock screen.
+- "Not this time" makes it back off: after one tap that sign needs more company, after two it stops counting.
+
+The rules are in [`Notice.swift`](ios/Companion/Core/Notice.swift).
 
 If someone sounds in danger, it stops everything else and shows real people to call. Companion is not medical care. In the US, call or text 988 if you need support, or 911 if you are in danger.
 
@@ -48,6 +57,8 @@ iPhone app (SwiftUI)  ->  agent on a Fly.io Sprite  ->  Sprites connectors  ->  
 
 ## What is pretend in the demo
 Riya, Sam, Maya and their messages are made up. Maya's reply is simulated and marked "Demo reply", and no real text goes out. "Skip to Sunday" jumps ahead so you can see the whole week.
+
+The 2 AM moment is also sample data: the group message and the heart rate are made up, and the app runs its real rules on them. iPhones don't let an app watch WhatsApp or iMessage as messages arrive, and reading heart rate from Apple Health isn't built yet.
 
 ## Folders
 | Folder | What it is |

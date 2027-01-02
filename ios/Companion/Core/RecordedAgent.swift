@@ -174,7 +174,7 @@ final class RecordedAgent: AgentClient, @unchecked Sendable {
             if let insight { out.append(Memory(id: "pattern-" + insight.id, title: insight.headline, detail: insight.why, kind: "pattern")) }
             if let s = signals {
                 func source(_ id: String, _ title: String, _ detail: String, _ count: Int) { if count > 0 { out.append(Memory(id: "source-" + id, title: title, detail: detail, kind: "source")) } }
-                source("messages", "One chat", "\(s.messages.count) messages with \(s.messages.first?.chat ?? "")", s.messages.count)
+                source("messages", "Messages", "\(s.messages.count) messages with \(Words.list(Set(s.messages.map(\.chat)).sorted()))", s.messages.count)
                 source("health", "Sleep", "\(s.sleep.count) nights", s.sleep.count)
                 source("journal", "Journal", "\(s.journal.count) entries", s.journal.count)
                 source("notes", "Notes", "\(s.notes.count) notes", s.notes.count)

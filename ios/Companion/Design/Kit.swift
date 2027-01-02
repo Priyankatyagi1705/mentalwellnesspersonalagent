@@ -139,7 +139,7 @@ struct Bubble: View {
             .background {
                 UnevenRoundedRectangle(topLeadingRadius: mine ? 22 : 7, bottomLeadingRadius: 22, bottomTrailingRadius: mine ? 7 : 22, topTrailingRadius: 22, style: .continuous)
                     .fill(mine ? Ink.sky : Ink.card)
-                    .shadow(color: Color(hex: 0x3A2160).opacity(0.08), radius: 10, y: 4)
+                    .shadow(color: Color(hex: 0x7A4A1E).opacity(0.08), radius: 10, y: 4)
             }
             .frame(maxWidth: 320, alignment: mine ? .trailing : .leading)
             .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
@@ -178,9 +178,9 @@ struct CheckBox: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Ink.soft.opacity(0.55), lineWidth: 2).opacity(on ? 0 : 1)
-            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Ink.cream).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0)
+            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Ink.peach).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0)
                 .animation(.spring(response: 0.34, dampingFraction: 0.5), value: on)
-            CheckShape().trim(from: 0, to: on ? 1 : 0).stroke(Ink.card, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).padding(8).opacity(on ? 1 : 0)
+            CheckShape().trim(from: 0, to: on ? 1 : 0).stroke(Ink.onPeach, style: .init(lineWidth: 3, lineCap: .round, lineJoin: .round)).padding(8).opacity(on ? 1 : 0)
                 .animation(.easeOut(duration: 0.24).delay(on && !still ? 0.12 : 0), value: on)
         }
         .frame(width: 28, height: 28).accessibilityHidden(true)
@@ -288,19 +288,16 @@ enum SourceIcon {
     }
 }
 
-/// The sun coming up, just ahead of the day. The app icon is the same drawing.
+/// A C for Companion, with its arms around someone. The app icon is the same drawing.
 struct Logo: View {
     var size: CGFloat
     var body: some View {
         Canvas { ctx, box in
-            let u = box.width / 100, sun = Color(hex: 0xFFB95E), pale = Color(hex: 0xFFE3BC), mid = CGPoint(x: 50 * u, y: 60 * u)
-            ctx.fill(Path(CGRect(origin: .zero, size: box)), with: .linearGradient(Gradient(colors: [Color(hex: 0x1B2A55), Color(hex: 0x3F4F92)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: box.height)))
-            func half(_ r: CGFloat) -> Path { Path { $0.addArc(center: mid, radius: r * u, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false) } }
-            ctx.fill(half(19), with: .color(sun))
-            ctx.stroke(half(30), with: .color(pale), style: .init(lineWidth: 5 * u, lineCap: .round))
-            for (y, w) in [(70.0, 65.0), (81.0, 34.0)] {
-                ctx.stroke(Path { $0.move(to: CGPoint(x: (50 - w / 2) * u, y: y * u)); $0.addLine(to: CGPoint(x: (50 + w / 2) * u, y: y * u)) }, with: .color(pale), style: .init(lineWidth: 5 * u, lineCap: .round))
-            }
+            let u = box.width / 100
+            ctx.fill(Path(CGRect(origin: .zero, size: box)), with: .linearGradient(Gradient(colors: [Color(hex: 0xF6A37A), Color(hex: 0xDD6B4D)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: box.height)))
+            let arms = Path { $0.addArc(center: CGPoint(x: 50.8 * u, y: 50 * u), radius: 27 * u, startAngle: .degrees(-43.3), endAngle: .degrees(43.3), clockwise: true) }
+            ctx.stroke(arms, with: .color(Color(hex: 0xFFF4E6)), style: .init(lineWidth: 12 * u, lineCap: .round))
+            ctx.fill(Path(ellipseIn: CGRect(x: 44.5 * u, y: 39.5 * u, width: 21 * u, height: 21 * u)), with: .color(Color(hex: 0xFFD27A)))
         }
         .frame(width: size, height: size).clipShape(.rect(cornerRadius: size * 0.235)).accessibilityHidden(true)
     }

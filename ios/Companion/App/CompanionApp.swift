@@ -39,6 +39,16 @@ import SwiftUI
             #if os(iOS) && DEBUG
             .task { if store.options.touches { try? await Task.sleep(for: .seconds(0.5)); TouchDots.attach() } }
             #endif
+            .task {
+                guard store.options.moment, store.sampleMode else { return }
+                #if os(iOS)
+                let stay = UIApplication.shared.beginBackgroundTask()   // so it can arrive with the app closed
+                defer { UIApplication.shared.endBackgroundTask(stay) }
+                #endif
+                try? await Task.sleep(for: .seconds(6))
+                let m = SampleLife(now: store.now).moment
+                store.arrived(messages: m.messages, pulse: m.pulse)
+            }
             .task { if store.options.autoplay { await Autoplay(store).run() } }
             .onChange(of: phase) { _, now in if now == .active { Task { await store.refresh() } } }
     }

@@ -1,96 +1,72 @@
 import SwiftUI
 
-/// The person's own people, places, music and food. Everything later is built from these.
+/// What helps, in plain groups anyone can answer. Turning one on asks who, where or which, with ideas from what they connected.
 @MainActor struct HelpsScreen: View {
     @Environment(Store.self) private var store
-    @State private var picked: Set<String> = []
-    @State private var own: [Help] = []
-    @State private var saved: [Help] = []
-    @State private var adding = false
+    @State private var on: Set<String> = []
+    @State private var picks: Set<String> = []
+    /// What they typed themselves, under the thing it belongs to.
+    @State private var added: [String: [Help]] = [:]
+    @State private var adding: HelpNeed?
 
     var body: some View {
         Page(plain: true) {
             SetupBar(step: 2) { store.go(.connect) }
-            Headline(text: "What helps on a hard evening?").padding(.top, 8)
-            Text("Companion builds its ideas from these. Pick as many as you like.")
+            Headline(text: "What helps when it's hard?").padding(.top, 8)
+            Text("Pick a few, then make them yours. Companion suggests only things like these.")
                 .font(.copy).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
-            Panel(padding: 0) {
-                ForEach(choices) { h in
-                    row(h)
-                    Rectangle().fill(Ink.line.opacity(0.6)).frame(height: 1).padding(.leading, 58)
-                }
-                Button { adding = true } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: "plus").font(.system(size: 17, weight: .medium)).frame(width: 28)
-                        Text("Add your own").font(.copy.weight(.semibold))
-                        Spacer()
+            ForEach(HelpNeed.groups, id: \.title) { group in
+                Text(group.title).font(.small.weight(.semibold)).foregroundStyle(Ink.soft).padding(.top, 20).padding(.bottom, 8)
+                    .accessibilityAddTraits(.isHeader)
+                Panel(padding: 0) {
+                    ForEach(group.needs) { n in
+                        row(n)
+                        if n.id != group.needs.last?.id { Rectangle().fill(Ink.line.opacity(0.6)).frame(height: 1).padding(.leading, 58) }
                     }
-                    .foregroundStyle(Ink.peachText).padding(.horizontal, 16).frame(minHeight: 56).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
             }
-            .padding(.top, 18)
             Text("What you can count on").font(.lead).padding(.top, 28).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 12) {
                 promise("hand.raised", "It asks before it does anything.")
-                promise("bell", "It checks in around the times that matter, never late at night. Your lock screen shows no names and no feelings.")
+                promise("bell", "No daily reminders. It reaches out only when signs line up, like a hard message and a racing heart. Your lock screen shows no names and no feelings.")
                 promise("phone", store.signals.trusted.map { "If you're in danger, it shows 988 and \($0.name)." } ?? "If you're in danger, it shows 988 right away.")
                 promise("cross.case", "It's a companion, not a therapist.")
             }
             .padding(.top, 12)
         } footer: {
-            PrimaryButton(title: picked.isEmpty ? "Skip and continue" : "Continue", action: next)
+            PrimaryButton(title: on.isEmpty ? "Skip and continue" : "Continue", action: next)
         }
         .task {
             // Already answered: show the answers lighting up one by one.
-            saved = store.signals.helps
-            own = saved.filter { $0.kind == "custom" }
-            for h in saved {
+            for h in store.signals.helps where on.isEmpty || !chosen.contains(where: { $0.id == h.id }) {
                 try? await Task.sleep(for: .seconds(0.35))
-                withAnimation(.settle) { _ = picked.insert(h.id) }
+                withAnimation(.settle) { show(h) }
                 Haptic.tap()
             }
         }
-        .onChange(of: store.heard) { _, words in if adding, !words.isEmpty { add(words) } }
-        .sheet(isPresented: $adding) {
-            WordsSheet(title: "What helps you?", hint: "Anything at all", examples: ["A long shower", "Cooking", "Old movies"],
-                       send: "Add it", submit: add)
+        .onChange(of: store.heard) { _, words in if let n = adding, !words.isEmpty { add(words, to: n) } }
+        .sheet(item: $adding) { n in
+            WordsSheet(title: n.ask, hint: "Anything at all", examples: n.examples, send: "Add it") { add($0, to: n) }
         }
     }
 
-    private var choices: [Help] {
-        let answered = saved.filter { h in h.kind != "custom" && !Self.ideas.contains { $0.id == h.id } }
-        if !answered.isEmpty {
-            // What they already chose comes first, so nothing picked hides below.
-            let before = Set(saved.map(\.id))
-            return answered + Self.ideas.filter { before.contains($0.id) } + own + Self.ideas.filter { !before.contains($0.id) }
+    private func options(_ n: HelpNeed) -> [Help] { n.options(store.signals) + (added[n.id] ?? []) }
+    /// What they turned on, as specific as they made it.
+    private var chosen: [Help] {
+        HelpNeed.all.filter { on.contains($0.id) }.flatMap { n in
+            let some = options(n).filter { picks.contains($0.id) }
+            return some.isEmpty ? [n.plain] : some
         }
-        let s = store.signals
-        var out: [Help] = s.people.filter(\.trusted).prefix(2).map { .init(id: "person-\($0.id)", title: $0.name, detail: $0.relation, kind: "person") }
-        let food = ["food", "restaurant", "cafe", "thai"]
-        func isFood(_ p: Place) -> Bool { food.contains { p.kind.lowercased().contains($0) } }
-        out += s.places.filter { !isFood($0) }.prefix(2).map { .init(id: "place-\($0.id)", title: $0.name, detail: "\($0.driveMinutes) minutes away", kind: "place") }
-        out += s.playlists.filter { $0.sharedWith == nil }.prefix(1).map { .init(id: "music-\($0.id)", title: $0.name, detail: "Your playlist", kind: "music") }
-        out += s.places.filter(isFood).prefix(1).map { .init(id: "food-\($0.id)", title: $0.name, detail: "\($0.driveMinutes) minutes away", kind: "food") }
-        if !out.contains(where: { $0.kind == "person" }) { out.insert(.init(id: "person", title: "A friend", detail: "Someone easy to be around", kind: "person"), at: 0) }
-        if !out.contains(where: { $0.kind == "place" }) { out.append(.init(id: "place", title: "Getting outside", detail: "Even ten minutes", kind: "place")) }
-        if !out.contains(where: { $0.kind == "music" }) { out.append(.init(id: "music", title: "Music", detail: "The right songs", kind: "music")) }
-        return out + Self.ideas + own
     }
-    /// Small things that help many people. None of them is advice; the person decides.
-    static let ideas: [Help] = [
-        .init(id: "idea-call", title: "A phone call", detail: "Not a text", kind: "call"),
-        .init(id: "idea-walk", title: "A walk", detail: "Even ten minutes", kind: "walk"),
-        .init(id: "idea-show", title: "A funny show", detail: "One I know by heart", kind: "show"),
-        .init(id: "idea-cook", title: "Cooking", detail: "Something easy", kind: "food"),
-        .init(id: "idea-shower", title: "A hot shower", detail: "Long one", kind: "shower"),
-        .init(id: "idea-move", title: "Moving my body", detail: "Gym, yoga, dancing", kind: "move"),
-        .init(id: "idea-write", title: "Writing it down", detail: "Just for me", kind: "write"),
-        .init(id: "idea-early", title: "An early night", detail: "Phone away", kind: "rest"),
-        .init(id: "space", title: "Being left alone", detail: "Sometimes", kind: "space"),
-    ]
+    private func show(_ h: Help) {
+        let n = HelpNeed.all.first { $0.id == h.id || $0.options(store.signals).contains { $0.id == h.id } } ?? HelpNeed.all.first { $0.kind == h.kind } ?? HelpNeed.other
+        on.insert(n.id)
+        guard h.id != n.id else { return }
+        if !options(n).contains(where: { $0.id == h.id }) { added[n.id, default: []].append(h) }
+        picks.insert(h.id)
+    }
     private func next() {
-        store.setHelps(choices.filter { picked.contains($0.id) })
+        store.setHelps(chosen)
         Haptic.soft()
         Task {
             // Asked here, right under what it would be used for.
@@ -100,24 +76,51 @@ import SwiftUI
             await store.read()
         }
     }
-    private func row(_ h: Help) -> some View {
-        let on = picked.contains(h.id)
-        return Button { toggle(h.id) } label: {
-            HStack(spacing: 14) {
-                Image(systemName: Self.icon(h.kind)).font(.system(size: 17)).frame(width: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(h.title).font(.copy.weight(.semibold))
-                    Text(h.detail).font(.small).foregroundStyle(Ink.soft)
+    private func row(_ n: HelpNeed) -> some View {
+        let isOn = on.contains(n.id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { toggle(n.id) } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: Self.icon(n.kind)).font(.system(size: 17)).frame(width: 28)
+                    Text(n.title).font(.copy.weight(.semibold)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    CheckBox(on: isOn)
                 }
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                CheckBox(on: on)
+                .padding(.horizontal, 16).frame(minHeight: 56).contentShape(Rectangle())
             }
-            .padding(.horizontal, 16).frame(minHeight: 60).contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore).accessibilityLabel(n.title)
+            .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton).accessibilityAction { toggle(n.id) }
+            if isOn, !n.ask.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(n.ask).font(.small).foregroundStyle(Ink.soft)
+                    Flow(spacing: 8) {
+                        ForEach(options(n)) { h in small(h.title, on: picks.contains(h.id)) { pick(h.id) } }
+                        small("Add your own", icon: "plus") { adding = n }
+                    }
+                    // Where a choice and something close by meet, say so.
+                    ForEach(options(n).filter { picks.contains($0.id) && n.kind != "person" && $0.detail.contains("away") }) { h in
+                        Label(h.detail, systemImage: "mappin.and.ellipse").font(.small).foregroundStyle(Ink.peachText)
+                    }
+                }
+                .padding(.leading, 58).padding(.trailing, 16).padding(.bottom, 16)
+                .transition(.opacity)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(h.title). \(h.detail)")
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityAction { toggle(h.id) }
+    }
+    private func small(_ title: String, icon: String? = nil, on: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .semibold)) }
+                else if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
+                Text(title).font(.small.weight(.semibold))
+            }
+            .foregroundStyle(icon == nil ? Ink.cream : Ink.peachText)
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(on ? Ink.leaf : Ink.raised, in: .capsule)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
     private func promise(_ icon: String, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -127,11 +130,15 @@ import SwiftUI
     }
     private func toggle(_ id: String) {
         Haptic.tap()
-        withAnimation(.settle) { if picked.remove(id) == nil { picked.insert(id) } }
+        withAnimation(.settle) { if on.remove(id) == nil { on.insert(id) } }
     }
-    private func add(_ words: String) {
-        let h = Help(id: "custom-\(UUID().uuidString.prefix(8))", title: words, detail: "You told me", kind: "custom")
-        withAnimation(.settle) { own.append(h); picked.insert(h.id) }
+    private func pick(_ id: String) {
+        Haptic.tap()
+        withAnimation(.settle) { if picks.remove(id) == nil { picks.insert(id) } }
+    }
+    private func add(_ words: String, to n: HelpNeed) {
+        let h = Help(id: "custom-\(UUID().uuidString.prefix(8))", title: words, detail: "You told me", kind: n.kind)
+        withAnimation(.settle) { added[n.id, default: []].append(h); picks.insert(h.id); on.insert(n.id) }
         Haptic.success()
     }
     static func icon(_ kind: String) -> String {

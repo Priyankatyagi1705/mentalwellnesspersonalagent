@@ -26,7 +26,7 @@ import SwiftUI
         await store.begin()
         await hold(2)
 
-        await store.importChat(named: "Sam")
+        await store.importChats(["Sam", "Maya"])
         await hold(1.1)
         for kind in [SourceKind.health, .journal, .calendar, .notes, .music, .location] {
             await store.connect(kind)

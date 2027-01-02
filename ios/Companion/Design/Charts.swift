@@ -207,12 +207,12 @@ private struct RouteDrawing: View, Animatable {
             let here = Self.point(progress)
             ZStack {
                 Canvas { ctx, size in
-                    ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(day: 0xEDF1EE, night: 0x322860)))
+                    ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(day: 0xFBEBCB, night: 0x3A2A1E)))
                     var g = ctx; g.translateBy(x: ox, y: oy); g.scaleBy(x: scale, y: scale)
                     land(g)
                     let path = Self.route.trimmedPath(from: 0, to: max(drawn, 0.001))
-                    g.stroke(path, with: .color(Color(day: 0xFFFFFF, night: 0x54488A)), style: .init(lineWidth: 17, lineCap: .round))
-                    g.stroke(path, with: .color(Color(day: 0x9FB0AA, night: 0xB9AACC)), style: .init(lineWidth: 3.6, lineCap: .round, dash: [0.1, 9.5]))
+                    g.stroke(path, with: .color(Color(day: 0xFFFFFF, night: 0x6A5038)), style: .init(lineWidth: 17, lineCap: .round))
+                    g.stroke(path, with: .color(Color(day: 0xC49A62, night: 0xD9BC94)), style: .init(lineWidth: 3.6, lineCap: .round, dash: [0.1, 9.5]))
                     if progress > 0.002 { g.stroke(Self.route.trimmedPath(from: 0, to: min(progress, drawn)), with: .color(Ink.peach), style: .init(lineWidth: 8.5, lineCap: .round)) }
                     goal(g, Mo.pop((drawn - 0.6) / 0.4))
                 }
@@ -223,7 +223,7 @@ private struct RouteDrawing: View, Animatable {
         }
     }
     private func land(_ g: GraphicsContext) {
-        let street = Color(day: 0xFFFFFF, night: 0x40346F), green = Color(day: 0xD3E6D6, night: 0x35615A), deep = Color(day: 0xB3D1B9, night: 0x2A4E50), water = Color(day: 0xC9DFEA, night: 0x2F4A86)
+        let street = Color(day: 0xFFFFFF, night: 0x57412E), green = Color(day: 0xDDE5B8, night: 0x4F5A34), deep = Color(day: 0xC5D59A, night: 0x3F4A2A), water = Color(day: 0xCFE3E4, night: 0x3B5560)
         var park = Path(); park.move(to: CGPoint(x: 236, y: -60)); park.addCurve(to: CGPoint(x: 268, y: 150), control1: CGPoint(x: 190, y: 30), control2: CGPoint(x: 216, y: 126)); park.addCurve(to: CGPoint(x: 480, y: 170), control1: CGPoint(x: 330, y: 176), control2: CGPoint(x: 420, y: 130)); park.addLine(to: CGPoint(x: 480, y: -60)); park.closeSubpath()
         g.fill(park, with: .color(green))
         var lake = Path(); lake.move(to: CGPoint(x: -60, y: -60)); lake.addLine(to: CGPoint(x: 116, y: -60)); lake.addCurve(to: CGPoint(x: 62, y: 86), control1: CGPoint(x: 150, y: 6), control2: CGPoint(x: 118, y: 70)); lake.addCurve(to: CGPoint(x: -60, y: 116), control1: CGPoint(x: 20, y: 98), control2: CGPoint(x: -20, y: 92)); lake.closeSubpath()
@@ -235,7 +235,7 @@ private struct RouteDrawing: View, Animatable {
         g.stroke(st, with: .color(street), style: .init(lineWidth: 11, lineCap: .round))
         var homes = Path()
         for (x, y) in [(20.0, 196.0), (176, 226), (204, 236), (300, 232), (324, 246), (180, 306), (30, 316), (206, 312), (300, 318), (118, 136)] { homes.addRoundedRect(in: CGRect(x: x, y: y, width: 21, height: 17), cornerSize: CGSize(width: 5, height: 5)) }
-        g.fill(homes, with: .color(Color(day: 0xDEE4E1, night: 0x473A7A)))
+        g.fill(homes, with: .color(Color(day: 0xF2DDB6, night: 0x4A3626)))
         var trees = Path()
         for (x, y, r) in [(262.0, 24.0, 11.0), (284, 40, 8), (246, 76, 9), (376, 116, 11), (352, 128, 8), (392, 92, 9), (288, 142, 8), (256, 128, 7), (386, 24, 12), (30, 226, 8), (10, 240, 10)] { trees.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)) }
         g.fill(trees, with: .color(deep))

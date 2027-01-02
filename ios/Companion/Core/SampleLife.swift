@@ -2,7 +2,7 @@ import Foundation
 
 /// Riya's invented life, placed around the coming Sunday. Nothing here is labelled: what it means is for the agent to find.
 struct SampleLife {
-    static let chats = ["Sam", "Maya", "Mom", "Work group"]
+    static let chats = ["Sam", "Maya", "Mom", "Friends group"]
     static let homeLat = 37.777, homeLon = -122.499
 
     let sunday: Date
@@ -51,7 +51,8 @@ struct SampleLife {
     var sleep: [SleepNight] {
         // 35 nights ending last night. Index 0 is 38 days before the coming Sunday.
         let usual = [7.1, 6.8, 7.4, 7.0, 6.6, 5.8, 7.2, 6.9, 7.3, 6.7, 7.5, 7.0, 6.4, 7.1, 7.6, 6.9, 7.2, 6.8, 7.0, 7.4, 6.6, 7.3, 7.1, 6.9, 7.7, 6.5, 7.0, 7.2, 6.8, 7.4, 7.1, 6.9, 7.3, 7.0, 6.7]
-        let short = [-28: 3.9, -21: 3.6, -14: 4.1, -7: 3.5]
+        // Sundays are the worst. Other nights go badly too, last night among them.
+        let short = [-28: 3.9, -21: 3.6, -14: 4.1, -12: 4.7, -9: 4.6, -7: 3.5, -4: 3.8]
         return usual.enumerated().map { i, h in SleepNight(day: day(i - 38), hours: short[i - 38] ?? h) }
     }
 
@@ -62,7 +63,8 @@ struct SampleLife {
          (-21, 22, 35, "I laid out two plates before I caught myself. Put one back. Ate cereal standing up."),
          (-16, 21, 5, "Dev made me laugh so hard in standup I had to turn my camera off. Forgot I could do that."),
          (-10, 19, 30, "Walked out to the water after work with my headphones in. Didn't fix anything but I could breathe. Should do that more."),
-         (-7, 21, 50, "The apartment gets so loud when it's quiet. It's 7 and there's nowhere I have to be and nobody asking what we're eating.")]
+         (-7, 21, 50, "The apartment gets so loud when it's quiet. It's 7 and there's nowhere I have to be and nobody asking what we're eating."),
+         (-5, 22, 40, "Deadline moved up again. I said yes to everything and then sat in the stairwell for ten minutes.")]
             .enumerated().map { i, e in JournalEntry(id: "j\(i + 1)", at: at(e.0, e.1, e.2), text: e.3) }
     }
     var notes: [JournalEntry] {
@@ -107,13 +109,25 @@ struct SampleLife {
     /// One sitting of texting. Lines start with ">" (Riya) or "<" (the other person).
     private typealias Talk = (day: Int, hour: Int, minute: Int, lines: String)
 
+    /// Several chats, in the order they happened.
+    /// The sample moment: up late, chatting with friends, and a name comes up.
+    var moment: (messages: [Message], pulse: [Pulse]) {
+        func ago(_ m: Double) -> Date { now.addingTimeInterval(-m * 60) }
+        return ([Message(id: "live1", at: ago(7), chat: "Friends group", fromMe: false, text: "ok who is still awake"),
+                 Message(id: "live2", at: ago(5), chat: "Friends group", fromMe: true, text: "me. unfortunately"),
+                 Message(id: "live3", at: ago(2), chat: "Friends group", fromMe: false, text: "also heads up, Sam is coming saturday. is that ok?")],
+                [Pulse(at: ago(30), rate: 63, usual: 62), Pulse(at: ago(1), rate: 98, usual: 62)])
+    }
+
+    func messages(in chats: [String]) -> [Message] { chats.flatMap { messages(in: $0) }.sorted { $0.at < $1.at } }
+
     func messages(in chat: String) -> [Message] {
         let talks: [Talk]
         switch chat {
         case "Sam": talks = Self.sam
         case "Maya": talks = Self.maya
         case "Mom": talks = Self.mom
-        default: talks = Self.work
+        default: talks = Self.friends
         }
         var out: [Message] = []
         let gaps = [0, 1, 1, 3, 0, 2, 6, 1, 0, 4, 2, 1, 11, 0, 1, 3]
@@ -442,11 +456,11 @@ struct SampleLife {
         >mostly
         """),
     ]
-    private static let work: [Talk] = [
-        (-16, 9, 28, """
-        <standup in 2, camera optional, joy mandatory
-        >i can offer one of those
-        <we'll take it
+    private static let friends: [Talk] = [
+        (-16, 12, 28, """
+        <trivia thursday, who is in
+        >me if i can be the sports person
+        <you have never been the sports person
         """),
         (-9, 17, 40, """
         <drinks at 7:30, dev is buying apparently
@@ -454,7 +468,7 @@ struct SampleLife {
         <i did not agree to this
         """),
         (-4, 15, 10, """
-        <who has the q1 template
+        <who has the cabin photos
         >me, sending now
         <lifesaver
         """),

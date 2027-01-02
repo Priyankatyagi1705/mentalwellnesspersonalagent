@@ -17,10 +17,16 @@ enum SourceKind: String, CaseIterable, Identifiable, Codable {
     var topic = ""
     /// What they chose to add about it, in their own words.
     var told = ""
-    /// The last voice note left on Home, and when.
-    var note: (text: String, at: Date)?
+    /// What they shared with it day to day, newest last.
+    var moments: [Moment] = []
+    /// Companion reaching out, until they answer or wave it off.
+    var notice: Notice?
+    /// "Not this time" taps, by sign.
+    var misses: [String: Int] = [:]
+    var lastNotice: Date?
     var connected: Set<SourceKind> = []
-    var importedChat: String?
+    /// The chats they chose, by name. Only these are read.
+    var chats: [String] = []
     var signals = Signals()
     var steps: [Step] = []
     var insight: Insight?
@@ -48,7 +54,9 @@ enum SourceKind: String, CaseIterable, Identifiable, Codable {
 
     /// A screen may set this for a late moment (the end of Learned, a talk at night). Cleared on every stage change.
     var lateHour = false
-    var isNight: Bool { lateHour || stage == .checkin }
+    var isNight: Bool { lateHour || stage == .checkin || (stage == .home && smallHours) }
+    /// Ten at night to five in the morning, when a bright screen is the last thing anyone needs.
+    var smallHours: Bool { let h = Week.calendar.component(.hour, from: now); return h >= 22 || h < 5 }
 
     enum TalkState: Equatable { case idle, listening, thinking, speaking, denied }
     enum MessageStatus: Equatable { case none, sending, sent, replied, skipped }

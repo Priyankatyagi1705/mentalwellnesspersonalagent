@@ -30,6 +30,10 @@ import Charts
     }
 }
 
+extension Sign {
+    var icon: String { switch self { case .lateText: "message"; case .mention: "bubble.left.and.bubble.right"; case .heart: "heart"; case .shortNight: "bed.double" } }
+}
+
 // MARK: - Pieces
 
 /// A white card with a hairline edge.
@@ -59,7 +63,7 @@ import Charts
         }
         .scrollIndicators(.hidden)
         .foregroundStyle(Ink.cream)
-        .background(Ink.night.ignoresSafeArea())
+        .background(DayBackground())
     }
 }
 
@@ -74,15 +78,18 @@ import Charts
         TabPage {
             header
             WeekStrip(now: store.now, hard: store.feeling == nil ? planDate : nil).padding(.top, 18)
-            upNext.padding(.top, 18)
+            // Today comes first. What's ahead comes after.
+            Group { if let n = store.notice { reachingOut(n) } else { talkRow } }.padding(.top, 18).transition(.opacity)
+            upNext.padding(.top, 12)
             ProblemNote { await store.preparePlan() }.padding(.top, 12)
-            talkRow.padding(.top, 12)
+            lately
             if !store.signals.recentNights.isEmpty || !store.signals.messages.isEmpty {
                 SectionTitle(text: "Your week")
                 if typeSize.isAccessibilitySize { VStack(spacing: 12) { metrics } } else { HStack(alignment: .top, spacing: 12) { metrics } }
             }
             OfflineNote().padding(.top, 16)
         }
+        .animation(.settle, value: store.notice)
     }
 
     private var header: some View {
@@ -95,14 +102,15 @@ import Charts
             Button { store.go(.safety) } label: {
                 Label("Help now", systemImage: "phone").font(.small.weight(.semibold))
                     .padding(.horizontal, 12).frame(minHeight: 36)
-                    .overlay { Capsule().strokeBorder(Ink.line) }.target()
+                    .background(Ink.card, in: .capsule).target()
             }
             .buttonStyle(.plain)
         }
     }
     private var greeting: String {
         let h = Week.calendar.component(.hour, from: store.now)
-        let part = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"
+        if h < 5 { return store.name.isEmpty ? "Still up?" : "Still up, \(store.name)?" }
+        let part = h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"
         return store.name.isEmpty ? part : "\(part), \(store.name)"
     }
     private var planDate: Date? {
@@ -172,8 +180,59 @@ import Charts
             }
         }
     }
+    private var lastNight: SleepNight? { store.signals.recentNights.last }
+    private var opener: String { store.smallHours ? "Can't sleep? I'm here" : (lastNight?.hours ?? 9) < 5 ? "Short night. How are you?" : "How's today going?" }
+    /// What it already knows, so they don't have to start with it.
+    private var known: String {
+        guard let n = lastNight, n.hours < 5 else { return "Leave a voice note. Ten seconds is enough." }
+        return "You slept \(When.hours(n.hours)) last night. No need to explain, just talk."
+    }
+    /// What they tried on other days, and what worked.
+    @ViewBuilder private var lately: some View {
+        let helped = store.moments.filter { $0.helped == true }.suffix(3).reversed()
+        if !helped.isEmpty {
+            SectionTitle(text: "What's been helping")
+            Panel {
+                ForEach(Array(helped)) { m in
+                    if let e = m.did {
+                        HStack(spacing: 12) {
+                            Image(systemName: e.icon).font(.system(size: 15)).foregroundStyle(Ink.peachText).frame(width: 24)
+                            Text(e.title(store)).font(.copy.weight(.medium))
+                            Spacer(minLength: 8)
+                            Text("\(When.weekday(of: m.at)), \(When.time(m.at))").font(.small).foregroundStyle(Ink.soft)
+                        }
+                        .padding(.vertical, 6).accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+    }
     private func label(_ text: String) -> some View {
         Text(text).font(.small.weight(.semibold)).foregroundStyle(Ink.peachText).padding(.bottom, 4)
+    }
+
+    /// Companion speaking first, with its reasons in plain sight and a way to say "not this time".
+    private func reachingOut(_ n: Notice) -> some View {
+        Panel {
+            Text(n.about == nil ? "Rough moment?" : "That can bring a lot back").font(.title)
+            Text("I'm here. You don't have to explain.").font(.copy).foregroundStyle(Ink.soft).padding(.top, 4)
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(n.reasons) { r in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Image(systemName: r.sign.icon).font(.system(size: 15)).foregroundStyle(Ink.hardText).frame(width: 22)
+                        Text(r.text).font(.copy).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(.top, 14)
+            Pair {
+                QuietButton(title: "Not this time") { Haptic.tap(); withAnimation(.settle) { store.notThisTime() } }
+            } second: {
+                PrimaryButton(title: "Talk to me") { talk(); store.wasRight() }
+            }
+            .padding(.top, 16)
+        }
     }
 
     private var talkRow: some View {
@@ -187,8 +246,8 @@ import Charts
                             Text("\u{201C}\(note.text)\u{201D}").font(.journal).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                             Text("Your voice note, \(When.time(note.at)). Tap to add another.").font(.small).foregroundStyle(Ink.soft)
                         } else {
-                            Text("How's today going?").font(.lead)
-                            Text("Leave a voice note. Ten seconds is enough.").font(.small).foregroundStyle(Ink.soft)
+                            Text(opener).font(.lead)
+                            Text(known).font(.small).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .multilineTextAlignment(.leading)
@@ -390,11 +449,16 @@ import Charts
     @State private var limit: Task<Void, Never>?
     @State private var start = Date()
     @State private var text = ""
+    @State private var ease: Ease?
     @FocusState private var focused: Bool
     let length: Double
     init(length: Double = 10, close: @escaping () -> Void) { self.length = length; self.close = close }
 
     var body: some View {
+        if let ease { EaseScreen(ease: ease, close: close).transition(.opacity) } else { page }
+    }
+    private var offering: Bool { beat == .got && !store.said.isEmpty }
+    private var page: some View {
         VStack(spacing: 0) {
             HStack {
                 Button(action: leave) { Image(systemName: "xmark").font(.system(size: 18, weight: .bold)).target() }
@@ -406,12 +470,14 @@ import Charts
             Text(title).font(.hero).contentTransition(.opacity)
                 .accessibilityAddTraits(.isHeader)
             Text(line).font(beat == .got && !store.heard.isEmpty ? .journal : .lead).foregroundStyle(beat == .got ? Ink.cream : Ink.soft).multilineTextAlignment(.center)
-                .frame(maxWidth: 320, minHeight: 84, alignment: .top).padding(.top, 10)
+                .frame(maxWidth: 320, minHeight: offering ? 0 : 84, alignment: .top).padding(.top, 10)
                 .contentTransition(.opacity).animation(.easeOut, value: line)
-            ring.padding(.vertical, 12)
+            if !offering { ring.padding(.vertical, 12).transition(.opacity) }
             if beat == .got, !store.said.isEmpty {
                 Text(store.said).font(.lead).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Gap.side).padding(.top, 8).transition(.opacity)
+                    .padding(.horizontal, Gap.side).padding(.top, 20).transition(.opacity)
+                EaseList { e in withAnimation(.easeInOut(duration: 0.4)) { ease = e } }
+                    .padding(.horizontal, Gap.side).padding(.top, 36).transition(.opacity)
             }
             Spacer(minLength: 8)
             controls.padding(.horizontal, Gap.side).padding(.bottom, 12)
@@ -424,13 +490,15 @@ import Charts
             if t == .denied { withAnimation(.settle) { beat = .typing } }
             else if old == .listening, beat == .listening { withAnimation(.settle) { beat = .got }; Haptic.success() }
         }
-        .onChange(of: store.heard) { _, words in if beat == .got, !words.isEmpty { store.note = (words, store.now) } }
+        .onChange(of: store.heard) { _, words in if beat == .got, !words.isEmpty { store.keepMoment(words) } }
         .animation(.settle, value: store.said)
     }
 
+    /// The small hours, when nobody else is up.
+    private var small: Bool { store.smallHours }
     private var title: String {
         switch beat {
-        case .ready: "How's today going?"
+        case .ready: small ? "I'm here" : "How's today going?"
         case .listening: "I'm listening"
         case .got: "Got it. \(When.time(store.now))"
         case .typing: "Type it instead"
@@ -438,7 +506,7 @@ import Charts
     }
     private var line: String {
         switch beat {
-        case .ready: "Press and hold to leave a voice note. Ten seconds is enough."
+        case .ready: small ? "Hold and say what's on your mind. No need to start from the beginning." : "Press and hold to leave a voice note. Ten seconds is enough."
         case .typing: store.talk == .denied ? "I can't use the microphone right now." : "A few words are enough."
         case .got: store.heard
         case .listening: latched ? "Tap when you're done." : "Let go when you're done."
@@ -469,7 +537,7 @@ import Charts
         switch beat {
         case .ready: QuietButton(title: "Type it instead") { withAnimation(.settle) { beat = .typing } }
         case .listening: QuietButton(title: "Cancel", action: leave)
-        case .got: PrimaryButton(title: store.lateHour ? "Good night" : "Done", action: close)
+        case .got: PrimaryButton(title: offering ? "I just needed to say it" : store.lateHour ? "Good night" : "Done", action: close)
         case .typing:
             VStack(spacing: 14) {
                 TextField("", text: $text, prompt: Text("Today was...").foregroundStyle(Ink.faint), axis: .vertical)

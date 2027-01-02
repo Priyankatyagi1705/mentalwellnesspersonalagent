@@ -367,7 +367,14 @@ struct DayBackground: View {
     var veil = 0.3
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Ink.night.ignoresSafeArea()
+        GeometryReader { g in
+            ZStack {
+                Ink.night
+                LinearGradient(colors: [Ink.glow.opacity(0.62), Ink.glow.opacity(0)], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.5))
+                RadialGradient(colors: [Ink.peach.opacity(scheme == .dark ? 0.16 : 0.4), Ink.peach.opacity(0)], center: UnitPoint(x: 0.9, y: 0), startRadius: 0, endRadius: g.size.width * 0.9)
+            }
+        }
+        .ignoresSafeArea()
     }
 }
 

@@ -66,7 +66,7 @@ import SwiftUI
         }
         .scrollIndicators(.hidden)
         .foregroundStyle(Ink.cream)
-        .background(Ink.night.ignoresSafeArea())
+        .background(DayBackground())
         .task { await store.loadMemories(); loaded = true }
         .confirmationDialog("Delete everything?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) { Task { await wipe() } }

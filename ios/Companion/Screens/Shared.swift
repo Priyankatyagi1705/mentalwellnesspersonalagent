@@ -53,7 +53,7 @@ import SwiftUI
         .foregroundStyle(Ink.cream)
         .background {
             ZStack(alignment: .bottom) {
-                if plain { Ink.night.ignoresSafeArea() } else { DayBackground(horizon: land ? 0.8 : 1).ignoresSafeArea() }
+                DayBackground(horizon: land ? 0.8 : 1)
                 if !land, !plain {
                     LinearGradient(colors: [Ink.night.opacity(0), Ink.night], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.7))
                         .frame(height: 320).ignoresSafeArea(edges: .bottom)
@@ -248,7 +248,7 @@ extension Animation {
             Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 18, weight: .bold)).target() }
                 .buttonStyle(.plain).padding(.leading, -14).accessibilityLabel("Back")
             ForEach(1 ... 2, id: \.self) { i in
-                Capsule().fill(i <= step ? Ink.peach : Ink.line).frame(height: 4)
+                Capsule().fill(i <= step ? Ink.hard : Ink.card).frame(height: 4)
             }
             Color.clear.frame(width: 30, height: 1)
         }
@@ -464,7 +464,7 @@ extension Store {
     func turnOff(_ kind: SourceKind) {
         connected.remove(kind)
         switch kind {
-        case .messages: signals.messages = []; importedChat = nil
+        case .messages: signals.messages = []; chats = []
         case .journal: signals.journal = []
         case .notes: signals.notes = []
         case .health: signals.sleep = []
@@ -480,7 +480,7 @@ extension Store {
     func received(_ kind: SourceKind) -> String? {
         func n(_ c: Int, _ one: String, _ many: String) -> String? { c == 0 ? nil : Count.of(c, one, many) }
         switch kind {
-        case .messages: return n(signals.messages.count, "message", "messages").map { m in importedChat.map { "\(m) with \($0)" } ?? m }
+        case .messages: return n(signals.messages.count, "message", "messages").map { m in chats.isEmpty ? m : "\(m) with \(Words.list(chats))" }
         case .journal: return n(signals.journal.count, "entry", "entries")
         case .notes: return n(signals.notes.count, "note", "notes")
         case .health: return n(signals.sleep.count, "night", "nights")

@@ -63,7 +63,7 @@ Delete must also remove Pinecone vectors and Box files.
 - **It works days ahead.** The automation prepares when the hard window is within 3 days, so there is time to ask people. Sample `now` is the Thursday before target.
 - **Helps.** Setup asks "What helps on a bad night?" (their people, places, music, food, or being left alone). `signals.helps` carries it. Plans are built from these first.
 - **Options, never orders.** The plan is a set of options: pick one, several, "Just give me space", or "Make my own plan". POST /v1/plan/choose {sessionId, planId, picked:[itemId], space:bool} -> {ok}. Space means no more messages that night.
-- **We do read messages, one chat the person imports.** Say so plainly. Never write "I never read your messages".
+- **We do read messages, only in the chats the person picks.** Say so plainly. Never write "I never read your messages".
 - **Harder** at check-in puts real people first: call the trusted person, or 988 support.
 - **Mood:** bright, warm, hopeful. Daylight by default, sunset for the walk, cozy night for late hours.
 - Stage order: welcome, connect, helps, rules, reading, insight, home, plan, walk, checkin, learned.
@@ -73,3 +73,9 @@ Delete must also remove Pinecone vectors and Box files.
 - `GET /live/mind` and `GET /live/trace?since=N` need header `X-Live-Key`. Events live in memory only. Dangerous words never appear, and forgetting on the phone clears it.
 - `POST /v1/checkin` also returns `goodEvenings` after "better": how many good evenings have been kept. One evening counts once, and it never goes down. For the star ending: 12 of them draw Companion.
 - Try it without a Sprite: `cd agent && node test/watch.mjs` (pretend services, invented person).
+
+## Update 3: reaching out (app only, no API change)
+- No daily hello. The app speaks up only when two signs line up: a late text to an ex, an ex named in another chat, a fast heart while still, a night under 5 hours. See `Notice.swift`.
+- Late at night it speaks only to someone who is already up and typing. At most once in 20 hours. "Not this time" lowers that sign.
+- New messages and heart readings are looked at on the phone and not kept or sent to the agent.
+- Small things to try (`HelpNeed.swift`): a good day in their own words comes first, breathing last, and what helped before moves up.

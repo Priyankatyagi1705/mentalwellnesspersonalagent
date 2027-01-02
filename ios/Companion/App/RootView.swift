@@ -7,7 +7,7 @@ import SwiftUI
 
     var body: some View {
         ZStack {
-            Ink.night.ignoresSafeArea()
+            DayBackground()
             screen
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id("\(store.stage) \(store.cue?.rawValue ?? "")")

@@ -1,4 +1,4 @@
-{"type":"step","step":{"id":"u1","source":"messages","title":"Reading your chat with Sam","detail":"The one chat you shared"}}
+{"type":"step","step":{"id":"u1","source":"messages","title":"Reading your messages","detail":"Only the chats you shared"}}
 {"type":"step","step":{"id":"u2","source":"sleep","title":"Looking at your sleep","detail":"35 nights"}}
 {"type":"step","step":{"id":"u3","source":"calendar","title":"Checking your calendar","detail":"What repeats, and what stopped"}}
 {"type":"step","step":{"id":"u4","source":"journal","title":"Reading your journal","detail":"7 entries"}}

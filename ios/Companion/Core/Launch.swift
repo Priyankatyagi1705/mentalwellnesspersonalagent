@@ -13,6 +13,8 @@ struct Launch: Sendable {
     var autoplay = false
     var fresh = false
     var mute = false
+    /// A few seconds in, plays a sample moment: a name in a group chat and a fast heart.
+    var moment = false
     /// A spoken clip to use where the microphone would be, so a filmed run never records the room.
     var sayClip: String?
     /// Shows where the screen is touched, for filming.
@@ -33,6 +35,7 @@ struct Launch: Sendable {
         if let v = value("-useSample")?.lowercased() { useSample = !["no", "false", "0"].contains(v) }
         autoplay = args.contains("-autoplay")
         mute = args.contains("-mute")
+        moment = args.contains("-moment")
         fresh = args.contains("-fresh")
         sayClip = value("-sayClip")
         touches = args.contains("-touches")

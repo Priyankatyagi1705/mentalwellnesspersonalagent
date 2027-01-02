@@ -32,10 +32,10 @@ extension Store {
         return store
     }
 
-    func sampleSignals(for kinds: Set<SourceKind>, chat: String?) -> Signals {
+    func sampleSignals(for kinds: Set<SourceKind>, chats: [String]) -> Signals {
         let life = SampleLife(now: now)
         var s = life.everything
-        if let chat { s.messages = life.messages(in: chat) }
+        if !chats.isEmpty { s.messages = life.messages(in: chats) }
         for kind in SourceKind.allCases where !kinds.contains(kind) { s.remove(kind) }
         return s
     }
@@ -46,7 +46,7 @@ extension Store {
         guard stage != .welcome else { return }
         name = "Riya"; topic = "A breakup"
         if stage == .connect { return }
-        connected = Set(SourceKind.allCases); importedChat = "Sam"
+        connected = Set(SourceKind.allCases); chats = ["Sam"]
         signals = SampleLife(now: now).everything
         if stage == .helps { signals.helps = []; return }
         let target = Week.sunday(after: now)
@@ -68,7 +68,7 @@ extension Store {
                    Memory(id: "r-maya", title: "Maya is a good person to ask", detail: "I'll always check with you before writing to her.", kind: "person")]
         if stage == .memory {
             memories = [insight.map { Memory(id: "pattern-1", title: $0.headline, detail: $0.why, kind: "pattern") },
-                        Memory(id: "source-messages", title: "One chat", detail: "\(signals.messages.count) messages with Sam", kind: "source"),
+                        Memory(id: "source-messages", title: "Messages", detail: "\(signals.messages.count) messages with Sam", kind: "source"),
                         Memory(id: "source-health", title: "Sleep", detail: "\(signals.sleep.count) nights", kind: "source"),
                         Memory(id: "source-calendar", title: "Calendar", detail: "\(signals.calendar.count) events", kind: "source")].compactMap { $0 } + learned
             Task { [self] in try? await recorded.send(signals) }

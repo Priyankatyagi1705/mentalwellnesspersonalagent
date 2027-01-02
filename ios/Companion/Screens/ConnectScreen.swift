@@ -11,27 +11,27 @@ import UniformTypeIdentifiers
 
     private struct Source { var kind: SourceKind; var name: String; var why: String; var job: String }
     private let sources: [Source] = [
-        .init(kind: .messages, name: "Messages", why: "One chat that you choose", job: "Finds late-night texts"),
-        .init(kind: .health, name: "Sleep", why: "How long you slept each night", job: "Finds your short nights"),
-        .init(kind: .journal, name: "Journal", why: "What you've written", job: "Finds heavy days, in your words"),
-        .init(kind: .calendar, name: "Calendar", why: "When your evenings are free", job: "Finds evenings that went quiet"),
-        .init(kind: .notes, name: "Notes", why: "Thoughts you've jotted down", job: "Adds what was on your mind"),
-        .init(kind: .music, name: "Music", why: "Your playlists", job: "Picks songs you already love"),
-        .init(kind: .location, name: "Location", why: "Places close to you", job: "Finds a good place to walk"),
+        .init(kind: .messages, name: "Messages", why: "To see when you reach out late", job: "Finds late-night texts"),
+        .init(kind: .health, name: "Sleep and heart", why: "To see when your body is having a hard time", job: "Finds short nights and a racing heart"),
+        .init(kind: .journal, name: "Journal", why: "To hear how it felt, in your words", job: "Finds heavy days, in your words"),
+        .init(kind: .calendar, name: "Calendar", why: "To see what filled your evenings", job: "Finds evenings that went quiet"),
+        .init(kind: .notes, name: "Notes", why: "To know what's on your mind", job: "Adds what was on your mind"),
+        .init(kind: .music, name: "Music", why: "To pick songs that feel like you", job: "Picks songs you already love"),
+        .init(kind: .location, name: "Location", why: "To find somewhere good to go", job: "Finds a good place to walk"),
     ]
     private var count: Int { sources.filter { store.connected.contains($0.kind) }.count }
 
     var body: some View {
         Page(plain: true) {
             SetupBar(step: 1) { store.go(.welcome) }
-            Headline(text: "Connect your data").padding(.top, 8)
-            Text("Companion reads only what you check. You can disconnect or delete it at any time.")
+            Headline(text: "Connect your apps").padding(.top, 8)
+            Text("So you don't have to explain everything from the start. Companion reads only what you turn on.")
                 .font(.copy).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             HStack {
-                Text(count == 0 ? "None selected" : "\(count) of \(sources.count) selected")
+                Text(count == 0 ? "\(sources.count) connectors" : "\(count) of \(sources.count) connectors on")
                     .font(.small).foregroundStyle(Ink.soft).contentTransition(.numericText())
                 Spacer()
-                Button(allOn ? "Clear all" : "Select all") { allOn ? available.forEach(store.turnOff) : turnOnAll() }
+                Button(allOn ? "Turn all off" : "Turn all on") { allOn ? available.forEach(store.turnOff) : turnOnAll() }
                     .font(.small.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Ink.cream).target()
                     .disabled(!waiting.isEmpty)
             }
@@ -46,7 +46,7 @@ import UniformTypeIdentifiers
             .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Ink.line.opacity(0.7)) }
         } footer: {
             ProblemNote(retryTitle: "Okay") {}
-            if count == 0 { Text("Select at least one to continue.").font(.small).foregroundStyle(Ink.soft) }
+            if count == 0 { Text("Turn on at least one to continue.").font(.small).foregroundStyle(Ink.soft) }
             PrimaryButton(title: "Continue", busy: !waiting.isEmpty || !updating.isEmpty) { store.go(.helps) }.disabled(count == 0)
         }
         .animation(.easeOut(duration: 0.2), value: store.connected)
@@ -63,7 +63,7 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// "Select all". The chat still has to be picked, so that comes last.
+    /// "Turn all on". Chats still have to be picked, so that comes last.
     private var available: [SourceKind] {
         sources.map(\.kind).filter { store.sampleMode || ![.journal, .notes, .music].contains($0) }
     }
@@ -93,7 +93,7 @@ import UniformTypeIdentifiers
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(s.name).font(.copy.weight(.semibold))
-                        if on, !busy, let got = store.received(s.kind) { Text(s.kind == .messages ? got.replacingOccurrences(of: " messages with", with: " with") : got).font(.small).foregroundStyle(Ink.soft).transition(.opacity) }
+                        if on, !busy, let got = store.received(s.kind) { Text(s.kind == .messages ? chatCount : got).lineLimit(1).font(.small).foregroundStyle(Ink.soft).transition(.opacity) }
                     }
                     if busy { UpdatingBar().transition(.opacity) }
                     else { Text(on ? s.job : s.why).font(.small).foregroundStyle(on ? Ink.peachText : Ink.soft) }
@@ -110,6 +110,10 @@ import UniformTypeIdentifiers
         .accessibilityValue(busy ? "Updating" : on ? "Selected. \(store.received(s.kind) ?? ""). \(s.job)" : "Not selected")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { toggle(s.kind, on) }
+    }
+    private var chatCount: String {
+        let n = store.signals.messages.count
+        return store.chats.count == 1 ? "\(n) with \(store.chats[0])" : "\(n) from \(store.chats.count) chats"
     }
     private func toggle(_ kind: SourceKind, _ on: Bool) {
         if on { Haptic.tap(); store.turnOff(kind); return }
@@ -136,30 +140,29 @@ private struct UpdatingBar: View {
     }
 }
 
-/// One chat comes in, and only that one.
+/// As many chats as they like, and only those.
 @MainActor struct ImportChatSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var picked: String?
+    @State private var picked: Set<String>
     @State private var busy = false
     @State private var picking = false
-    private let chats = ["Sam", "Maya", "Mom", "Work group"]
-    init(picked: String? = nil) { _picked = State(initialValue: picked) }
+    private let chats = ["Sam", "Maya", "Mom", "Friends group"]
+    init(picked: Set<String> = []) { _picked = State(initialValue: picked) }
     private var offered: [String] { store.sampleMode ? chats : [] }
 
     var body: some View {
         SheetBody {
-            Text("Choose one chat").font(.title).accessibilityAddTraits(.isHeader)
-            Text("Companion reads only this chat, never the others.").font(.copy).foregroundStyle(Ink.soft).padding(.top, 6)
+            Text("Choose your chats").font(.title).accessibilityAddTraits(.isHeader)
+            Text("Pick as many as you like. Companion reads only these.").font(.copy).foregroundStyle(Ink.soft).padding(.top, 6)
             VStack(spacing: 0) {
                 ForEach(offered, id: \.self) { chat in
-                    let on = picked == chat
-                    Button { Haptic.tap(); withAnimation(.easeOut(duration: 0.15)) { picked = chat } } label: {
+                    let on = picked.contains(chat)
+                    Button { Haptic.tap(); withAnimation(.easeOut(duration: 0.15)) { if picked.remove(chat) == nil { picked.insert(chat) } } } label: {
                         HStack {
                             Text(chat).font(.copy.weight(on ? .semibold : .regular))
                             Spacer()
-                            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 24)).foregroundStyle(on ? Ink.cream : Ink.faint)
+                            CheckBox(on: on)
                         }
                         .padding(.horizontal, 16).frame(minHeight: 54).contentShape(Rectangle())
                     }
@@ -171,21 +174,21 @@ private struct UpdatingBar: View {
             .overlay { if !offered.isEmpty { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Ink.line) } }
             .padding(.top, 18)
             if store.sampleMode {
-                PrimaryButton(title: picked.map { "Connect chat with \($0)" } ?? "Connect chat", busy: busy) {
-                    guard let picked else { return }
-                    run { await store.importChat(named: picked) }
+                PrimaryButton(title: picked.count > 1 ? "Connect \(picked.count) chats" : "Connect chat", busy: busy) {
+                    let names = chats.filter(picked.contains)
+                    run { await store.importChats(names) }
                 }
-                .disabled(picked == nil)
+                .disabled(picked.isEmpty)
                 .padding(.top, 20)
                 Text("These are sample chats.")
                     .font(.small).foregroundStyle(Ink.soft).frame(maxWidth: .infinity).padding(.top, 12)
             } else {
-                Text("In WhatsApp, open the chat, tap its name, then Export chat.").font(.lead).fixedSize(horizontal: false, vertical: true)
-                PrimaryButton(title: "Choose the file", busy: busy) { picking = true }.padding(.top, 20)
+                Text("In WhatsApp, open each chat, tap its name, then Export chat.").font(.lead).fixedSize(horizontal: false, vertical: true)
+                PrimaryButton(title: "Choose the files", busy: busy) { picking = true }.padding(.top, 20)
             }
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.plainText, .text, .zip]) { result in
-            if case .success(let url) = result { run { await store.importChatFile(url) } }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.plainText, .text, .zip], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result, !urls.isEmpty { run { await store.importChatFiles(urls) } }
         }
     }
     private func run(_ work: @escaping () async -> Void) {
