@@ -1,172 +1,374 @@
 import SwiftUI
+import Charts
 
-/// Days ahead, already on it. The sky at the bottom is the time it really is.
+/// Home: what's coming, the pattern behind it, and everything it knows. Three ordinary tabs.
 @MainActor struct HomeScreen: View {
     @Environment(Store.self) private var store
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var talking = false
 
     var body: some View {
+        @Bindable var store = store
         ZStack {
             if talking {
-                NightTalk(length: 10) { withAnimation(.easeInOut(duration: 0.6)) { talking = false; store.lateHour = false } }
+                NightTalk(length: 10) { withAnimation(.easeInOut(duration: 0.3)) { talking = false; store.lateHour = false } }
                     .transition(.opacity)
-            } else { home.transition(.opacity) }
+            } else {
+                TabView(selection: $store.tab) {
+                    TodayTab(talk: talk).tabItem { Label("Today", systemImage: "sun.max") }.tag(Store.HomeTab.today)
+                    InsightsTab().tabItem { Label("Insights", systemImage: "chart.bar") }.tag(Store.HomeTab.insights)
+                    MemoryScreen(embedded: true).tabItem { Label("You", systemImage: "person") }.tag(Store.HomeTab.you)
+                }
+                .tint(Ink.peachText).transition(.opacity)
+            }
         }
         .onChange(of: store.talk) { _, t in if t == .listening, !talking { talk() } }
     }
-
-    private var home: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                DayBackground(time: sky, horizon: 0.72).ignoresSafeArea()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        TopBar(back: nil) {
-                            Button { store.go(.memory) } label: {
-                                Label("What I know", systemImage: "heart.text.square.fill").font(.copy.weight(.semibold)).target()
-                            }
-                            Spacer()
-                            Button { store.go(.safety) } label: {
-                                Label("Help now", systemImage: "phone.fill").font(.copy.weight(.semibold)).target()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        Headline(text: greeting.0, support: greeting.1).padding(.top, 6)
-                        next.padding(.top, 20)
-                        ProblemNote { await store.preparePlan() }.padding(.top, 12)
-                        Spacer(minLength: 12)
-                        VStack(spacing: 10) {
-                            if let line { Said(text: line).reveal(0.7) }
-                            Creature(mood: store.wantsSpace ? .calm : .happy)
-                                .frame(width: geo.size.height < 660 ? 104 : 196, height: geo.size.height < 660 ? 104 : 196)
-                                .accessibilityHidden(true)
-                            Button { talk() } label: {
-                                Label(late ? "Rough night? Just talk" : "Rough day? Just talk", systemImage: "mic.fill").font(.lead)
-                                    .foregroundStyle(Ink.cream)
-                                    .padding(.horizontal, 24).frame(minHeight: 56)
-                                    .background(Ink.card, in: .capsule)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .padding(.horizontal, Gap.side).padding(.bottom, 14)
-                    .frame(maxWidth: 560, minHeight: geo.size.height, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
-            }
-        }
-        .foregroundStyle(Ink.cream)
-    }
-
-    /// One small true thing, said by the creature.
-    private var line: String? {
-        if store.wantsSpace { return nil }
-        if store.feeling != nil { return store.learned.first?.title }
-        if let sky = store.plan?.sky { return "\(sky.words). Sunset's at \(When.time(sky.sunset))." }
-        if store.working { return "Seeing what could make it nicer." }
-        return nil
-    }
-    private var planDay: String? { store.plan.flatMap { When.weekday(day: $0.day) } ?? store.hardDay }
-
-    private var greeting: (String, String?) {
-        if store.wantsSpace { return ("Quiet tonight.", "I'm here if you change your mind.") }
-        guard let day = planDay else { return ("Hi\(store.name.isEmpty ? "" : " \(store.name)").", "Share a little, and I'll look ahead for you.") }
-        if store.feeling != nil { return ("Next \(day) is on me.", "Ideas ready by \(store.readyDay).") }
-        let today = When.weekday(of: store.now)
-        if today == day { return ("It's \(day). I've got you.", nil) }
-        return ("It's only \(today). I'm already on \(day).", nil)
-    }
-
-    /// What is coming, and the one thing to do about it.
-    @ViewBuilder private var next: some View {
-        if store.feeling != nil { watching(button: false) }
-        else if let plan = store.plan, !store.wantsSpace {
-            Button { Haptic.tap(); store.go(.plan) } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    if store.planPreparedBy == "automation" {
-                        Label("Prepared while you were away", systemImage: "moon.stars.fill").font(.small.weight(.semibold)).padding(.bottom, 6)
-                    }
-                    Text(store.picked.isEmpty ? "\(Count.word(plan.items.count)) \(plan.items.count == 1 ? "idea" : "ideas") for \(planDay ?? "tonight")" : "You're set for \(planDay ?? "tonight")").font(.title)
-                    HStack(alignment: .firstTextBaseline) {
-                        if let first = plan.items.map(\.at).min() { Text("From \(When.time(first))").font(.copy) }
-                        Spacer()
-                        Image(systemName: "arrow.right").font(.system(size: 20, weight: .bold))
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .foregroundStyle(Ink.onPeach)
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Ink.peach, in: .rect(cornerRadius: 28))
-                .contentShape(.rect(cornerRadius: 28))
-            }
-            .buttonStyle(SquishStyle()).reveal(0.2)
-            .accessibilityHint("Opens the ideas")
-        } else if store.insight != nil { watching(button: !store.wantsSpace)
-        } else {
-            PrimaryButton(title: "Choose what I can read") { store.go(.connect) }.reveal(0.2)
-        }
-    }
-    private func watching(button: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let window {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("I'm watching for").font(.small).foregroundStyle(Ink.soft)
-                    Text(window).font(.title)
-                }
-            }
-            if button, store.working, let step = store.steps.last {
-                // The plan is being made right now: show the real step.
-                Button { store.go(.plan) } label: {
-                    HStack(spacing: 12) {
-                        ProgressView().controlSize(.small)
-                        Text(step.title).font(.lead).contentTransition(.opacity)
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold))
-                    }
-                    .frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityHint("Shows what I'm working on")
-            } else if button {
-                PrimaryButton(title: "See some ideas", busy: store.working) {
-                    store.go(.plan)
-                    Task { await store.preparePlan() }
-                }
-            }
-        }
-        .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Ink.card, in: .rect(cornerRadius: 28)).reveal(0.2)
-    }
-    private var window: String? { store.insight.map { "\(When.weekday($0.weekday)), \(When.window($0.startHour, $0.endHour))" } }
-    private var sky: Double {
-        let c = Week.calendar.dateComponents([.hour, .minute], from: store.now), h = Double(c.hour ?? 12) + Double(c.minute ?? 0) / 60
-        return min(1, max(0, (h - 6) / 12))
-    }
-    /// Night only when it is night. At noon the sky stays bright.
-    private var late: Bool { let h = Week.calendar.component(.hour, from: store.now); return h >= 18 || h < 5 }
     private func talk() {
         Haptic.soft()
-        withAnimation(.easeInOut(duration: 0.8)) { talking = true; store.lateHour = late }
+        let h = Week.calendar.component(.hour, from: store.now)
+        withAnimation(.easeInOut(duration: 0.3)) { talking = true; store.lateHour = h >= 18 || h < 5 }
     }
 }
 
-/// What the creature is saying, above its head.
-@MainActor struct Said: View {
+// MARK: - Pieces
+
+/// A white card with a hairline edge.
+@MainActor struct Panel<Content: View>: View {
+    var padding: CGFloat = 16
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(padding).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.card, in: .rect(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Ink.line.opacity(0.7)) }
+    }
+}
+@MainActor private struct SectionTitle: View {
     var text: String
     var body: some View {
-        Text(text).font(.copy.weight(.medium)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 18).padding(.vertical, 12)
-            .background {
-                VStack(spacing: -9) {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    RoundedRectangle(cornerRadius: 4).frame(width: 16, height: 16).rotationEffect(.degrees(45))
-                }
-                .foregroundStyle(Ink.card).padding(.bottom, -8)
+        Text(text).font(.lead).accessibilityAddTraits(.isHeader).padding(.top, 28).padding(.bottom, 10)
+    }
+}
+@MainActor private struct TabPage<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 28)
+                .frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .foregroundStyle(Ink.cream)
+        .background(Ink.night.ignoresSafeArea())
+    }
+}
+
+// MARK: - Today
+
+@MainActor private struct TodayTab: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var talk: () -> Void
+
+    var body: some View {
+        TabPage {
+            header
+            WeekStrip(now: store.now, hard: store.feeling == nil ? planDate : nil).padding(.top, 18)
+            upNext.padding(.top, 18)
+            ProblemNote { await store.preparePlan() }.padding(.top, 12)
+            talkRow.padding(.top, 12)
+            if !store.signals.recentNights.isEmpty || !store.signals.messages.isEmpty {
+                SectionTitle(text: "Your week")
+                if typeSize.isAccessibilitySize { VStack(spacing: 12) { metrics } } else { HStack(alignment: .top, spacing: 12) { metrics } }
             }
-            .frame(maxWidth: 290).padding(.bottom, 8)
-            .accessibilityLabel("Companion says: \(text)")
+            OfflineNote().padding(.top, 16)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(When.long(store.now)).font(.small).foregroundStyle(Ink.soft)
+                Text(greeting).font(.hero).accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: 8)
+            Button { store.go(.safety) } label: {
+                Label("Help now", systemImage: "phone").font(.small.weight(.semibold))
+                    .padding(.horizontal, 12).frame(minHeight: 36)
+                    .overlay { Capsule().strokeBorder(Ink.line) }.target()
+            }
+            .buttonStyle(.plain)
+        }
+    }
+    private var greeting: String {
+        let h = Week.calendar.component(.hour, from: store.now)
+        let part = h < 5 || h >= 18 ? "Good evening" : h < 12 ? "Good morning" : "Good afternoon"
+        return store.name.isEmpty ? part : "\(part), \(store.name)"
+    }
+    private var planDate: Date? {
+        if let d = store.plan.flatMap({ When.date($0.day) }) { return d }
+        guard let w = store.insight?.weekday else { return nil }
+        return (0 ..< 7).compactMap { Week.calendar.date(byAdding: .day, value: $0, to: store.now) }.first { Week.calendar.component(.weekday, from: $0) == w }
+    }
+    private var dayName: String { planDate.map { Week.calendar.isDate($0, inSameDayAs: store.now) ? "Tonight" : "\(When.weekday(of: $0)) evening" } ?? "Tonight" }
+
+    /// What is coming, and the one thing to do about it.
+    @ViewBuilder private var upNext: some View {
+        if store.wantsSpace {
+            Panel {
+                Text("Quiet tonight").font(.title)
+                Text("You asked for space. Companion won't message you.").font(.copy).foregroundStyle(Ink.soft).padding(.top, 4)
+            }
+        } else if store.feeling != nil {
+            Panel {
+                label("Next up")
+                Text("Next \(store.hardDay ?? "week")").font(.title)
+                Text("New ideas will be ready by \(store.readyDay).").font(.copy).foregroundStyle(Ink.soft).padding(.top, 4)
+            }
+        } else if let plan = store.plan, !plan.items.isEmpty {
+            let set = !store.picked.isEmpty
+            let items = plan.items.filter { !set || store.picked.contains($0.id) }.sorted { $0.at < $1.at }
+            Panel {
+                label(set ? "Your plan" : store.planPreparedBy == "automation" ? "Prepared for you" : "Ready for you")
+                Text(dayName).font(.title)
+                Text(set ? "You're all set." : "Usually your hardest time. Here are \(Count.word(items.count).lowercased()) ways to make it easier.")
+                    .font(.copy).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                VStack(spacing: 0) {
+                    ForEach(items) { item in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(When.time(item.at)).font(.small.monospacedDigit()).foregroundStyle(Ink.soft).frame(width: 66, alignment: .leading)
+                            Text(item.title).font(.copy.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 11)
+                        .overlay(alignment: .top) { Rectangle().fill(Ink.line.opacity(0.7)).frame(height: 1) }
+                    }
+                }
+                .padding(.top, 14)
+                PrimaryButton(title: set ? "View plan" : "Choose what sounds good") { Haptic.tap(); store.go(.plan) }.padding(.top, 8)
+            }
+        } else if store.insight != nil {
+            Panel {
+                label("Coming up")
+                Text(dayName).font(.title)
+                Text("Usually your hardest time. Companion can find a few things that might help.").font(.copy).foregroundStyle(Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                if store.working {
+                    HStack(spacing: 10) {
+                        ProgressView().controlSize(.small)
+                        Text(store.steps.last?.title ?? "Finding ideas").font(.copy.weight(.medium)).contentTransition(.opacity)
+                    }
+                    .frame(minHeight: 52)
+                } else {
+                    PrimaryButton(title: "Find ideas") { Task { await store.preparePlan() } }.padding(.top, 16)
+                }
+            }
+        } else {
+            Panel {
+                Text("Start with your data").font(.title)
+                Text("Connect at least one source so Companion can learn which evenings are harder.").font(.copy).foregroundStyle(Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                PrimaryButton(title: "Connect your data") { store.go(.connect) }.padding(.top, 16)
+            }
+        }
+    }
+    private func label(_ text: String) -> some View {
+        Text(text).font(.small.weight(.semibold)).foregroundStyle(Ink.peachText).padding(.bottom, 4)
+    }
+
+    private var talkRow: some View {
+        Button(action: talk) {
+            Panel {
+                HStack(spacing: 14) {
+                    Image(systemName: "mic.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.onPeach)
+                        .frame(width: 42, height: 42).background(Ink.peach, in: .circle)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("How's today going?").font(.lead)
+                        Text("Say it out loud. Ten seconds is enough.").font(.small).foregroundStyle(Ink.soft)
+                    }
+                    .multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var metrics: some View {
+        let nights = Array(store.signals.recentNights.suffix(7))
+        if let last = nights.last {
+            MetricCard(title: "Sleep", value: When.hours(last.hours), note: "Last night", bars: nights.map { ($0.day, $0.hours, $0.hours < 5) }) { store.tab = .insights }
+        }
+        if !store.signals.messages.isEmpty {
+            let days = lateByDay
+            MetricCard(title: "Late texts", value: "\(Int(days.reduce(0) { $0 + $1.1 }))", note: "Past 7 nights", bars: days.map { ($0.0, $0.1, $0.1 >= 3) }) { store.tab = .insights }
+        }
+    }
+    /// Texts sent after 10 PM, by the evening they belong to.
+    private var lateByDay: [(String, Double)] {
+        let c = Week.calendar, counts = store.signals.lateByEvening
+        return (1 ... 7).reversed().compactMap { c.date(byAdding: .day, value: -$0, to: store.now) }.map { (Week.day($0), Double(counts[Week.day($0)] ?? 0)) }
+    }
+}
+
+/// The next seven days, with the harder one marked.
+@MainActor private struct WeekStrip: View {
+    var now: Date
+    var hard: Date?
+    var body: some View {
+        let c = Week.calendar
+        HStack(spacing: 0) {
+            ForEach(0 ..< 7, id: \.self) { i in
+                let d = c.date(byAdding: .day, value: i, to: now) ?? now, isHard = hard.map { c.isDate($0, inSameDayAs: d) } ?? false
+                VStack(spacing: 6) {
+                    Text(When.weekday(of: d).prefix(3)).font(.caption.weight(.medium)).foregroundStyle(i == 0 ? Ink.cream : Ink.soft)
+                    Text("\(c.component(.day, from: d))").font(.callout.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(i == 0 ? Ink.onPeach : Ink.cream)
+                        .frame(width: 36, height: 36).background(i == 0 ? Ink.peach : .clear, in: .circle)
+                    Circle().fill(isHard ? Ink.hard : .clear).frame(width: 6, height: 6)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(When.long(d))\(i == 0 ? ", today" : "")\(isHard ? ", often a harder evening" : "")")
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+}
+
+@MainActor private struct MetricCard: View {
+    var title: String
+    var value: String
+    var note: String
+    var bars: [(day: String, value: Double, flagged: Bool)]
+    var open: () -> Void
+    var body: some View {
+        Button(action: open) {
+            Panel(padding: 14) {
+                HStack {
+                    Text(title).font(.small.weight(.medium)).foregroundStyle(Ink.soft)
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Ink.faint)
+                }
+                Text(value).font(.title.monospacedDigit()).padding(.top, 6)
+                Text(note).font(.footnote).foregroundStyle(Ink.soft)
+                Chart(bars, id: \.day) { b in
+                    BarMark(x: .value("Day", b.day), y: .value(title, max(b.value, 0.12)), width: .ratio(0.62))
+                        .foregroundStyle(b.flagged ? Ink.hard : Ink.usual).cornerRadius(3)
+                }
+                .chartXAxis(.hidden).chartYAxis(.hidden).frame(height: 52).padding(.top, 12).accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(title). \(value). \(note)").accessibilityAddTraits(.isButton)
+    }
+}
+
+// MARK: - Insights
+
+@MainActor private struct InsightsTab: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        TabPage {
+            Text("Insights").font(.hero).accessibilityAddTraits(.isHeader)
+            if let i = store.insight {
+                Text("From the last five weeks of what you shared").font(.small).foregroundStyle(Ink.soft).padding(.top, 2)
+                Panel {
+                    Text("Your pattern").font(.small.weight(.semibold)).foregroundStyle(Ink.hardText)
+                    Text(i.headline).font(.title).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    Text(i.why).font(.copy).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                }
+                .padding(.top, 18)
+                if !store.signals.recentNights.isEmpty { sleep(i).padding(.top, 12) }
+                if !store.signals.lateTexts.isEmpty { texts(i).padding(.top, 12) }
+                SectionTitle(text: "What this is based on")
+                Panel {
+                    ForEach(i.evidence) { e in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Image(systemName: SourceIcon.name(e.source)).font(.system(size: 15)).foregroundStyle(Ink.soft).frame(width: 22)
+                                Text(e.fact).font(.copy).fixedSize(horizontal: false, vertical: true)
+                            }
+                            if let q = e.quote, !q.isEmpty {
+                                Text("\u{201c}\(q)\u{201d}").font(.small.italic()).foregroundStyle(Ink.soft).padding(.leading, 34).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.vertical, 10)
+                        if e.id != i.evidence.last?.id { Rectangle().fill(Ink.line.opacity(0.7)).frame(height: 1).padding(.leading, 34) }
+                    }
+                }
+                QuietButton(title: "Something's not right") { store.go(.insight) }.padding(.top, 14)
+                Text("Companion notices patterns. It doesn't diagnose.").font(.footnote).foregroundStyle(Ink.soft)
+                    .frame(maxWidth: .infinity).padding(.top, 14)
+            } else {
+                Panel {
+                    Text("No pattern yet").font(.title)
+                    Text("Share a little more and Companion will keep looking.").font(.copy).foregroundStyle(Ink.soft).padding(.top, 4)
+                    PrimaryButton(title: "Connect your data") { store.go(.connect) }.padding(.top, 16)
+                }
+                .padding(.top, 18)
+            }
+        }
+    }
+
+    private func isHard(_ day: String, _ i: Insight) -> Bool { When.date(day).map { Week.calendar.component(.weekday, from: $0) == i.weekday } ?? false }
+    private func average(_ n: [SleepNight]) -> Double? { n.isEmpty ? nil : n.map(\.hours).reduce(0, +) / Double(n.count) }
+
+    private func sleep(_ i: Insight) -> some View {
+        let nights = store.signals.recentNights, hard = nights.filter { isHard($0.day, i) }, rest = nights.filter { !isHard($0.day, i) }, day = When.weekday(i.weekday)
+        return Panel {
+            Text("Sleep").font(.lead)
+            HStack(alignment: .top, spacing: 28) {
+                if let a = average(hard) { stat("\(day) nights", When.hours(a), Ink.hard) }
+                if let a = average(rest) { stat("Other nights", When.hours(a), Ink.usual) }
+            }
+            .padding(.top, 12)
+            Chart {
+                ForEach(nights) { n in
+                    if let d = When.date(n.day) {
+                        BarMark(x: .value("Night", d, unit: .day), y: .value("Hours", n.hours), width: .ratio(0.7))
+                            .foregroundStyle(isHard(n.day, i) ? Ink.hard : Ink.usual).cornerRadius(2)
+                    }
+                }
+            }
+            .chartYScale(domain: 0 ... 10)
+            .chartYAxis { AxisMarks(position: .trailing, values: [0, 4, 8]) { v in
+                AxisGridLine().foregroundStyle(Ink.line)
+                AxisValueLabel { if let h = v.as(Int.self) { Text("\(h)h").foregroundStyle(Ink.soft) } }
+            } }
+            .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { v in
+                AxisValueLabel { if let d = v.as(Date.self) { Text(When.short(d)).foregroundStyle(Ink.soft) } }
+            } }
+            .frame(height: 170).padding(.top, 16)
+            .accessibilityLabel("Hours slept each night. \(day) nights are shown in amber.")
+        }
+    }
+    private func texts(_ i: Insight) -> some View {
+        let counts = store.signals.lateByEvening
+        let week = (1 ... 7).map { w in (name: String(When.weekday(w).prefix(3)), n: counts.filter { k, _ in When.date(k).map { Week.calendar.component(.weekday, from: $0) == w } ?? false }.values.reduce(0, +), hard: w == i.weekday) }
+        return Panel {
+            Text("Texts sent after 10 PM").font(.lead)
+            Text("By evening").font(.small).foregroundStyle(Ink.soft).padding(.top, 2)
+            Chart(week, id: \.name) { d in
+                BarMark(x: .value("Day", d.name), y: .value("Texts", d.n), width: .ratio(0.55))
+                    .foregroundStyle(d.hard ? Ink.hard : Ink.usual).cornerRadius(4)
+                    .annotation(position: .top, spacing: 4) { if d.n > 0 { Text("\(d.n)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(Ink.cream) } }
+            }
+            .chartYAxis(.hidden)
+            .chartXAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(Ink.soft) } }
+            .frame(height: 140).padding(.top, 14)
+        }
+    }
+    private func stat(_ name: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) { Circle().fill(color).frame(width: 8, height: 8); Text(name).font(.small).foregroundStyle(Ink.soft) }
+            Text(value).font(.title.monospacedDigit())
+            Text("average").font(.caption).foregroundStyle(Ink.soft)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -227,14 +429,14 @@ import SwiftUI
     private var ring: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: beat != .listening)) { t in
             let k = beat == .listening ? min(1, max(0, t.date.timeIntervalSince(start) / length)) : beat == .got ? 1 : 0
-            Creature(mood: beat == .got ? .calm : .listening, level: store.level)
-                .frame(width: 190, height: 190)
-                .frame(width: 262, height: 262)
+            Image(systemName: beat == .got ? "checkmark" : beat == .typing ? "keyboard" : "mic.fill")
+                .font(.system(size: 54, weight: .medium)).foregroundStyle(Ink.peachText).contentTransition(.symbolEffect(.replace))
+                .frame(width: 200, height: 200)
                 .background {
                     Circle().fill(Ink.card)
-                    Circle().fill(Ink.peach.opacity(0.22)).scaleEffect(still ? 1 : 1 + store.level * 0.16)
+                    Circle().fill(Ink.peach.opacity(0.14)).scaleEffect(still ? 1 : 1 + store.level * 0.22)
                 }
-                .overlay { Circle().trim(from: 0, to: k).stroke(Ink.peach, style: .init(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90)) }
+                .overlay { Circle().trim(from: 0, to: k).stroke(Ink.peach, style: .init(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)) }
         }
         .accessibilityHidden(true)
     }

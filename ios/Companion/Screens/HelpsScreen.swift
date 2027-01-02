@@ -3,28 +3,43 @@ import SwiftUI
 /// The person's own people, places, music and food. Everything later is built from these.
 @MainActor struct HelpsScreen: View {
     @Environment(Store.self) private var store
-    @Environment(\.dynamicTypeSize) private var size
     @State private var picked: Set<String> = []
     @State private var own: [Help] = []
     @State private var saved: [Help] = []
     @State private var adding = false
 
     var body: some View {
-        Page {
+        Page(plain: true) {
             SetupBar(step: 2) { store.go(.connect) }
-            HeadRow(text: "What helps on a bad night?", support: "Pick as many as you like.", mood: picked.isEmpty ? .curious : .happy)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: size.isAccessibilitySize ? 1 : 2), spacing: 10) {
-                ForEach(Array(choices.enumerated()), id: \.element.id) { i, h in
-                    HelpTile(help: h, selected: picked.contains(h.id)) { toggle(h.id) }
-                        .reveal(0.05 + Double(min(i, 9)) * 0.04)
+            Headline(text: "What helps on a hard evening?").padding(.top, 8)
+            Text("Companion builds its ideas from these. Pick as many as you like.")
+                .font(.copy).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+            Panel(padding: 0) {
+                ForEach(choices) { h in
+                    row(h)
+                    Rectangle().fill(Ink.line.opacity(0.6)).frame(height: 1).padding(.leading, 58)
                 }
+                Button { adding = true } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "plus").font(.system(size: 17, weight: .medium)).frame(width: 28)
+                        Text("Add your own").font(.copy.weight(.semibold))
+                        Spacer()
+                    }
+                    .foregroundStyle(Ink.peachText).padding(.horizontal, 16).frame(minHeight: 56).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             .padding(.top, 18)
-            QuietButton(title: "Add your own") { adding = true }.padding(.top, 14)
-        } footer: {
-            if picked.isEmpty { QuietButton(title: "Skip for now", action: next) } else {
-                PrimaryButton(title: picked.count == 1 ? "This one helps" : "These \(Count.word(picked.count).lowercased()) help", action: next)
+            Text("What you can count on").font(.lead).padding(.top, 28).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 12) {
+                promise("hand.raised", "It asks before it does anything.")
+                promise("bell", "It checks in around the times that matter, never late at night. Your lock screen shows no names and no feelings.")
+                promise("phone", store.signals.trusted.map { "If you're in danger, it shows 988 and \($0.name)." } ?? "If you're in danger, it shows 988 right away.")
+                promise("cross.case", "It's a companion, not a therapist.")
             }
+            .padding(.top, 12)
+        } footer: {
+            PrimaryButton(title: picked.isEmpty ? "Skip and continue" : "Continue", action: next)
         }
         .task {
             // Already answered: show the answers lighting up one by one.
@@ -77,7 +92,38 @@ import SwiftUI
     private func next() {
         store.setHelps(choices.filter { picked.contains($0.id) })
         Haptic.soft()
-        store.go(.rules)
+        Task {
+            // Asked here, right under what it would be used for.
+            await store.notifier.ask()
+            guard store.stage == .helps else { return }
+            store.go(.reading)
+            await store.read()
+        }
+    }
+    private func row(_ h: Help) -> some View {
+        let on = picked.contains(h.id)
+        return Button { toggle(h.id) } label: {
+            HStack(spacing: 14) {
+                Image(systemName: Self.icon(h.kind)).font(.system(size: 17)).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(h.title).font(.copy.weight(.semibold))
+                    Text(h.detail).font(.small).foregroundStyle(Ink.soft)
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                CheckBox(on: on)
+            }
+            .padding(.horizontal, 16).frame(minHeight: 60).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore).accessibilityLabel("\(h.title). \(h.detail)")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton).accessibilityAction { toggle(h.id) }
+    }
+    private func promise(_ icon: String, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: icon).font(.system(size: 15)).foregroundStyle(Ink.peachText).frame(width: 22).accessibilityHidden(true)
+            Text(text).font(.small).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }
     }
     private func toggle(_ id: String) {
         Haptic.tap()
@@ -107,45 +153,11 @@ import SwiftUI
     }
     static func tint(_ kind: String) -> Color {
         switch kind {
-        case "person", "meal", "call": Ink.peach
+        case "person", "meal", "call": Ink.blush
         case "place", "sunset", "leave", "show": Ink.sun
         case "music", "shower", "write": Ink.sky
         case "food", "walk", "move": Ink.leaf
         default: Ink.lilac
         }
-    }
-}
-
-/// A checkbox tile. The square box, always visible, says "more than one".
-@MainActor private struct HelpTile: View {
-    var help: Help
-    var selected: Bool
-    var action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    Image(systemName: HelpsScreen.icon(help.kind)).font(.system(size: 18, weight: .semibold))
-                        .frame(width: 42, height: 42)
-                        .background(selected ? Ink.card : HelpsScreen.tint(help.kind), in: .circle)
-                    Spacer(minLength: 0)
-                    CheckBox(on: selected)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(help.title).font(.lead).lineLimit(2)
-                    Text(help.detail).font(.small).foregroundStyle(selected ? Ink.cream : Ink.soft).lineLimit(2)
-                }
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(14).frame(maxWidth: .infinity, minHeight: 116, maxHeight: .infinity, alignment: .topLeading)
-            .background(selected ? HelpsScreen.tint(help.kind) : Ink.card, in: .rect(cornerRadius: 24))
-            .contentShape(.rect(cornerRadius: 24))
-        }
-        .buttonStyle(SquishStyle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(help.title). \(help.detail)")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(.default, action)
     }
 }

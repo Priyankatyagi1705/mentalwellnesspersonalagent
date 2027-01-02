@@ -367,11 +367,7 @@ struct DayBackground: View {
     var veil = 0.3
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        SkyCanvas(day: scheme == .dark ? 1 : Mo.clamp(time) - 1, pink: 1, ground: true, horizon: horizon, moving: false)
-            .overlay {
-                LinearGradient(stops: [.init(color: Ink.night.opacity(veil), location: 0), .init(color: Ink.night.opacity(veil * 0.9), location: horizon * 0.8), .init(color: Ink.night.opacity(0), location: horizon)], startPoint: .top, endPoint: .bottom)
-            }
-            .ignoresSafeArea()
+        Ink.night.ignoresSafeArea()
     }
 }
 

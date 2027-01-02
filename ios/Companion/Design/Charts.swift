@@ -77,9 +77,9 @@ private struct GridDrawing: View, Animatable {
             let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
             for c in 0..<7 {
                 let hard = c == model.hard, on = hard ? Mo.band(lit, 0, 0.3) : 0
-                let y = head * 0.42, f = Font.system(size: cw * 0.255, weight: .bold, design: .rounded)
+                let y = head * 0.42, f = Font.system(size: cw * 0.255, weight: .bold)
                 ctx.draw(Text(names[c]).font(f).foregroundStyle(Ink.soft.opacity(1 - on)), at: CGPoint(x: (Double(c) + 0.5) * cw, y: y))
-                if on > 0 { ctx.draw(Text(names[c]).font(f).foregroundStyle(Ink.peachText.opacity(on)), at: CGPoint(x: (Double(c) + 0.5) * cw, y: y)) }
+                if on > 0 { ctx.draw(Text(names[c]).font(f).foregroundStyle(Ink.hardText.opacity(on)), at: CGPoint(x: (Double(c) + 0.5) * cw, y: y)) }
             }
             for (k, cell) in model.cells.enumerated() {
                 let c = k % 7, r = k / 7, hard = c == model.hard
@@ -93,9 +93,9 @@ private struct GridDrawing: View, Animatable {
                 let shape = Path(roundedRect: rect, cornerRadius: rad, style: .continuous)
                 g.fill(shape, with: .color(Ink.card))
                 if cell.count > 0 { g.fill(shape, with: .color(Ink.lilac.opacity(0.75 * (1 - on)))) }
-                if on > 0 { g.fill(shape, with: .color(Ink.peach.opacity(on))) }
-                let ink = on > 0.5 ? Ink.onPeach : (cell.count > 0 ? Ink.cream : Ink.faint)
-                g.draw(Text("\(cell.day)").font(.system(size: cw * 0.29, weight: cell.count > 0 ? .bold : .medium, design: .rounded)).foregroundStyle(ink), at: CGPoint(x: rect.midX, y: rect.midY - (cell.count > 0 ? ch * 0.12 : 0)))
+                if on > 0 { g.fill(shape, with: .color(Ink.hard.opacity(on))) }
+                let ink = on > 0.5 ? Color.white : (cell.count > 0 ? Ink.cream : Ink.faint)
+                g.draw(Text("\(cell.day)").font(.system(size: cw * 0.29, weight: cell.count > 0 ? .bold : .medium)).foregroundStyle(ink), at: CGPoint(x: rect.midX, y: rect.midY - (cell.count > 0 ? ch * 0.12 : 0)))
                 let n = min(cell.count, 5), ds = cw * 0.085, dg = ds * 1.55
                 for i in 0..<n {
                     let du = Mo.pop((shown * 2 - 0.5 - Double(k) / Double(model.cells.count) - Double(i) * 0.05) / 0.3)
@@ -148,13 +148,13 @@ private struct BarsDrawing: View, Animatable {
                 let hot = highlight.contains(night.day), start = hot ? 0.5 + Double(i) / n * 0.22 : Double(i) / n * 0.38
                 let u = Mo.pop((shown - start) / 0.28), h = H * night.hours / peak * u, w = min(bw * 0.7, 22), x = (Double(i) + 0.5) * bw
                 guard h > 0.5 else { continue }
-                ctx.fill(Path(roundedRect: CGRect(x: x - w / 2, y: base - h, width: w, height: h), cornerRadius: min(w / 2, 7), style: .continuous), with: .color(hot ? Ink.peach : Ink.lilac))
+                ctx.fill(Path(roundedRect: CGRect(x: x - w / 2, y: base - h, width: w, height: h), cornerRadius: min(w / 2, 7), style: .continuous), with: .color(hot ? Ink.hard : Ink.usual))
                 if hot {
                     let a = Mo.band(shown, start + 0.12, start + 0.27), hrs = Int(night.hours), mins = Int((night.hours - Double(hrs)) * 60 + 0.5)
                     let lx = min(max(x, 22), size.width - 22)
                     if let d = Days.date(night.day), lx - labelEnd > 46 {
                         ctx.draw(Text(Days.short(d)).font(.system(size: 13, weight: .medium)).foregroundStyle(Ink.soft.opacity(a)), at: CGPoint(x: lx, y: base + 13)); labelEnd = lx
-                        ctx.draw(Text("\(hrs)h \(mins)m").font(.system(size: 13.5, weight: .bold, design: .rounded)).foregroundStyle(Ink.peachText.opacity(a)), at: CGPoint(x: lx, y: 9))
+                        ctx.draw(Text("\(hrs)h \(mins)m").font(.system(size: 13.5, weight: .bold)).foregroundStyle(Ink.hardText.opacity(a)), at: CGPoint(x: lx, y: 9))
                     }
                 }
             }
@@ -164,7 +164,7 @@ private struct BarsDrawing: View, Animatable {
     }
 }
 
-/// A picture-book map: the path to the viewpoint fills in as the walk goes on, with the creature walking it.
+/// A simple map: the path to the place fills in as the walk goes on.
 struct RouteMap: View {
     var progress: Double
     @State private var drawn = 0.0
@@ -198,32 +198,32 @@ private struct RouteDrawing: View, Animatable {
         p.addCurve(to: CGPoint(x: 330, y: 66), control1: CGPoint(x: 268, y: 108), control2: CGPoint(x: 292, y: 104))
         return p
     }()
-    /// Even steps along the path, for placing the creature.
+    /// Even steps along the path, for placing the dot.
     static let table: [CGPoint] = (0...100).map { i in i == 0 ? CGPoint(x: 52, y: 246) : route.trimmedPath(from: 0, to: Double(i) / 100).currentPoint ?? CGPoint(x: 330, y: 66) }
     static func point(_ u: Double) -> CGPoint { let x = Mo.clamp(u) * 100, i = min(Int(x), 99), f = x - Double(i), a = table[i], b = table[i + 1]; return CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f) }
     var body: some View {
         GeometryReader { geo in
             let ox = (geo.size.width - 390 * scale) / 2, oy = (geo.size.height - 300 * scale) / 2
-            let here = Self.point(progress), ahead = Self.point(progress + 0.02), side = 56 * min(scale, 1.3)
+            let here = Self.point(progress)
             ZStack {
                 Canvas { ctx, size in
-                    ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(day: 0xF4EFE2, night: 0x322860)))
+                    ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(day: 0xEDF1EE, night: 0x322860)))
                     var g = ctx; g.translateBy(x: ox, y: oy); g.scaleBy(x: scale, y: scale)
                     land(g)
                     let path = Self.route.trimmedPath(from: 0, to: max(drawn, 0.001))
                     g.stroke(path, with: .color(Color(day: 0xFFFFFF, night: 0x54488A)), style: .init(lineWidth: 17, lineCap: .round))
-                    g.stroke(path, with: .color(Color(day: 0xB9A9C6, night: 0xB9AACC)), style: .init(lineWidth: 3.6, lineCap: .round, dash: [0.1, 9.5]))
+                    g.stroke(path, with: .color(Color(day: 0x9FB0AA, night: 0xB9AACC)), style: .init(lineWidth: 3.6, lineCap: .round, dash: [0.1, 9.5]))
                     if progress > 0.002 { g.stroke(Self.route.trimmedPath(from: 0, to: min(progress, drawn)), with: .color(Ink.peach), style: .init(lineWidth: 8.5, lineCap: .round)) }
                     goal(g, Mo.pop((drawn - 0.6) / 0.4))
                 }
-                Creature(mood: progress >= 1 ? .happy : .calm, walking: moving, heading: ahead.x >= here.x ? 0.7 : -0.7)
-                    .frame(width: side, height: side)
-                    .position(x: ox + here.x * scale, y: oy + here.y * scale - side * 0.34)
+                Circle().fill(Ink.peach).overlay { Circle().strokeBorder(.white, lineWidth: 3) }
+                    .frame(width: 22, height: 22).shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                    .position(x: ox + here.x * scale, y: oy + here.y * scale)
             }
         }
     }
     private func land(_ g: GraphicsContext) {
-        let street = Color(day: 0xFFFFFF, night: 0x40346F), green = Color(day: 0xC9E8B4, night: 0x35615A), deep = Color(day: 0x9FD092, night: 0x2A4E50), water = Color(day: 0xB5DFF8, night: 0x2F4A86)
+        let street = Color(day: 0xFFFFFF, night: 0x40346F), green = Color(day: 0xD3E6D6, night: 0x35615A), deep = Color(day: 0xB3D1B9, night: 0x2A4E50), water = Color(day: 0xC9DFEA, night: 0x2F4A86)
         var park = Path(); park.move(to: CGPoint(x: 236, y: -60)); park.addCurve(to: CGPoint(x: 268, y: 150), control1: CGPoint(x: 190, y: 30), control2: CGPoint(x: 216, y: 126)); park.addCurve(to: CGPoint(x: 480, y: 170), control1: CGPoint(x: 330, y: 176), control2: CGPoint(x: 420, y: 130)); park.addLine(to: CGPoint(x: 480, y: -60)); park.closeSubpath()
         g.fill(park, with: .color(green))
         var lake = Path(); lake.move(to: CGPoint(x: -60, y: -60)); lake.addLine(to: CGPoint(x: 116, y: -60)); lake.addCurve(to: CGPoint(x: 62, y: 86), control1: CGPoint(x: 150, y: 6), control2: CGPoint(x: 118, y: 70)); lake.addCurve(to: CGPoint(x: -60, y: 116), control1: CGPoint(x: 20, y: 98), control2: CGPoint(x: -20, y: 92)); lake.closeSubpath()
@@ -235,7 +235,7 @@ private struct RouteDrawing: View, Animatable {
         g.stroke(st, with: .color(street), style: .init(lineWidth: 11, lineCap: .round))
         var homes = Path()
         for (x, y) in [(20.0, 196.0), (176, 226), (204, 236), (300, 232), (324, 246), (180, 306), (30, 316), (206, 312), (300, 318), (118, 136)] { homes.addRoundedRect(in: CGRect(x: x, y: y, width: 21, height: 17), cornerSize: CGSize(width: 5, height: 5)) }
-        g.fill(homes, with: .color(Color(day: 0xE5DBEE, night: 0x473A7A)))
+        g.fill(homes, with: .color(Color(day: 0xDEE4E1, night: 0x473A7A)))
         var trees = Path()
         for (x, y, r) in [(262.0, 24.0, 11.0), (284, 40, 8), (246, 76, 9), (376, 116, 11), (352, 128, 8), (392, 92, 9), (288, 142, 8), (256, 128, 7), (386, 24, 12), (30, 226, 8), (10, 240, 10)] { trees.addEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)) }
         g.fill(trees, with: .color(deep))

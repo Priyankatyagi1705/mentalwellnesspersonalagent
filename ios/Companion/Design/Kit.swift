@@ -10,20 +10,20 @@ enum Mood: Equatable { case calm, curious, happy, sleepy, listening, speaking, c
 extension Font {
     #if os(iOS)
     // Text styles, so every size follows Dynamic Type.
-    static let hero = Font.system(.largeTitle, design: .rounded, weight: .bold)
-    static let title = Font.system(.title, design: .rounded, weight: .bold)
-    static let lead = Font.system(.title3, design: .rounded, weight: .semibold)
-    static let action = Font.system(.headline, design: .rounded, weight: .bold)
+    static let hero = Font.system(.title, weight: .bold)
+    static let title = Font.system(.title2, weight: .semibold)
+    static let lead = Font.system(.headline, weight: .semibold)
+    static let action = Font.system(.headline, weight: .semibold)
     static let copy = Font.system(.callout)
     static let small = Font.system(.subheadline)
     /// The person's own written words only.
     static let journal = Font.system(.title3, design: .serif)
     #else
     // Mac text styles are smaller; these match the phone's default sizes.
-    static let hero = Font.system(size: 34, weight: .bold, design: .rounded)
-    static let title = Font.system(size: 28, weight: .bold, design: .rounded)
-    static let lead = Font.system(size: 20, weight: .semibold, design: .rounded)
-    static let action = Font.system(size: 17, weight: .bold, design: .rounded)
+    static let hero = Font.system(size: 28, weight: .bold)
+    static let title = Font.system(size: 22, weight: .semibold)
+    static let lead = Font.system(size: 17, weight: .semibold)
+    static let action = Font.system(size: 17, weight: .semibold)
     static let copy = Font.system(size: 16)
     static let small = Font.system(size: 15)
     static let journal = Font.system(size: 20, design: .serif)
@@ -45,24 +45,20 @@ enum Haptic {
     #endif
 }
 
-/// A soft key: it sits on a lip of its own colour and sinks onto it when pressed.
+/// A flat key that dims a little when pressed. `lip` is only its edge.
 struct KeyStyle: ButtonStyle {
     var fill: Color
     var lip: Color
-    var shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    var shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
     @Environment(\.isEnabled) private var enabled
-    init(fill: Color, lip: Color, radius: CGFloat = 24) { self.fill = fill; self.lip = lip; shape = RoundedRectangle(cornerRadius: radius, style: .continuous) }
+    init(fill: Color, lip: Color, radius: CGFloat = 16) { self.fill = fill; self.lip = lip; shape = RoundedRectangle(cornerRadius: radius, style: .continuous) }
     func makeBody(configuration c: Configuration) -> some View {
-        let down: CGFloat = c.isPressed ? 4 : 0
         c.label
             .background(shape.fill(fill))
-            .offset(y: down)
-            .background(shape.fill(lip).offset(y: 5))
-            .padding(.bottom, 5)
+            .overlay(shape.strokeBorder(lip.opacity(0.55)))
             .contentShape(Rectangle())
-            .scaleEffect(c.isPressed ? 0.985 : 1)
-            .opacity(enabled ? 1 : 0.5)
-            .animation(.spring(response: 0.22, dampingFraction: 0.55), value: c.isPressed)
+            .opacity(!enabled ? 0.4 : c.isPressed ? 0.75 : 1)
+            .animation(.easeOut(duration: 0.15), value: c.isPressed)
             .onChange(of: c.isPressed) { _, on in if on { Haptic.tap() } }
     }
 }
@@ -74,6 +70,16 @@ struct SquishStyle: ButtonStyle {
     }
 }
 
+/// A plain symbol in a soft circle, at the top of a screen that has one thing to say.
+struct Mark: View {
+    var icon: String
+    var size: CGFloat = 72
+    var body: some View {
+        Image(systemName: icon).font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(Ink.peachText)
+            .frame(width: size, height: size).background(Ink.peach.opacity(0.12), in: .circle)
+            .contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
+    }
+}
 struct PrimaryButton: View {
     var title: String
     var busy: Bool
@@ -90,7 +96,7 @@ struct PrimaryButton: View {
             .frame(maxWidth: .infinity, minHeight: 56)
             .animation(.spring(response: 0.35, dampingFraction: 0.75), value: busy)
         }
-        .buttonStyle(KeyStyle(fill: Ink.peach, lip: Color(day: 0xDB5A3C, night: 0xC96A52)))
+        .buttonStyle(KeyStyle(fill: Ink.peach, lip: .clear))
         .accessibilityLabel(title)
         .accessibilityValue(busy ? "Working" : "")
     }
@@ -103,7 +109,7 @@ struct QuietButton: View {
             Text(title).font(.action).multilineTextAlignment(.center).foregroundStyle(Ink.cream)
                 .padding(.horizontal, 22).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 52)
         }
-        .buttonStyle(KeyStyle(fill: Ink.card, lip: Color(day: 0xCFD9EA, night: 0x1B1439)))
+        .buttonStyle(KeyStyle(fill: Ink.card, lip: Ink.line))
     }
 }
 /// Three dots taking turns to hop.
@@ -221,7 +227,7 @@ struct OptionCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             }
         }
-        .buttonStyle(CardPress(lip: Color(day: 0xCFD9EA, night: 0x1B1439)))
+        .buttonStyle(CardPress(lip: Ink.line))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(detail.isEmpty ? title : "\(title). \(detail)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -230,9 +236,9 @@ struct OptionCard: View {
 private struct CardPress: ButtonStyle {
     var lip: Color
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.offset(y: c.isPressed ? 3 : 0)
-            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(lip).offset(y: 4)).padding(.bottom, 4)
-            .scaleEffect(c.isPressed ? 0.98 : 1).animation(.spring(response: 0.26, dampingFraction: 0.5), value: c.isPressed)
+        c.label
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(lip.opacity(0.7)))
+            .opacity(c.isPressed ? 0.8 : 1).animation(.easeOut(duration: 0.15), value: c.isPressed)
             .onChange(of: c.isPressed) { _, on in if on { Haptic.tap() } }
     }
 }
@@ -252,7 +258,7 @@ enum SourceIcon {
         case "journal": "book.closed.fill"
         case "notes", "note": "note.text"
         case "calendar": "calendar"
-        case "music", "playlist": "music.note"
+        case "music", "playlist", "playlists": "music.note"
         case "location", "place", "places": "mappin.and.ellipse"
         case "sky", "sunset": "sun.horizon.fill"
         case "people", "person": "person.2.fill"

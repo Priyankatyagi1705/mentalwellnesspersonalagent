@@ -133,10 +133,29 @@ final class CoreTests: XCTestCase {
         check(fire(date(2026, 12, 31, 18)) == date(2026, 12, 31, 18), "fires when planned")
         check(fire(date(2026, 12, 31, 23, 5)) == nil, "nothing after 11 PM")
         check(fire(date(2026, 12, 31, 22), at: date(2026, 12, 31, 23, 30)) == nil, "late plans stay quiet")
-        check(fire(date(2026, 12, 31, 18), last: date(2026, 12, 31, 9)) == nil, "one a day")
+        check(fire(date(2026, 12, 31, 18), last: date(2026, 12, 31, 9)) == nil, "ideas are announced once a day")
         check(fire(date(2026, 12, 31, 18), last: date(2026, 12, 31, 17)) != nil, "rescheduling the pending one is fine")
         check(fire(date(2026, 12, 29, 18)) == nil, "old plans are not announced")
         check(fire(now, demo: 5) == now.addingTimeInterval(5), "demo delay")
+
+        func item(_ id: String, _ h: Int, _ m: Int = 0, _ status: String? = nil) -> PlanItem {
+            PlanItem(id: id, at: date(2027, 1, 3, h, m), kind: "walk", title: id, detail: "", placeId: nil, status: status)
+        }
+        func around(_ items: [PlanItem], now: Date? = nil) -> [Notifier.Moment] {
+            guard var p = RecordedAgent.events("plan", target: date(2027, 1, 3)).compactMap(\.plan).last else { return [] }
+            p.items = items
+            return Notifier.moments(p, picked: Set(items.map(\.id)), now: now ?? date(2026, 12, 31, 10))
+        }
+        let evening = around([item("walk", 16), item("dinner", 19, 0, "confirmed")])
+        check(evening.map(\.at) == [date(2027, 1, 3, 15, 30), date(2027, 1, 3, 18, 30), date(2027, 1, 3, 21)], "before each choice, and after: \(evening.map(\.at))")
+        check(evening.map(\.open) == [.plan, .plan, .checkin], "the last one opens the check-in")
+        check(around([item("walk", 16), item("dinner", 19, 0, "asked")]).map(\.at) == [date(2027, 1, 3, 15, 30), date(2027, 1, 3, 18)], "no nudge for a friend who hasn't answered")
+        check(around([item("music", 22)]).last?.at == date(2027, 1, 3, 22, 30), "the check-in is never late")
+        check(around([item("a", 17), item("b", 17, 20)]).count == 2, "never two close together")
+        check(around([item("walk", 16)], now: date(2027, 1, 3, 17)).map(\.open) == [.checkin], "past nudges are dropped")
+        check(around([]).isEmpty, "nothing chosen, nothing sent")
+        check(Words.toYou("Sunday evenings look like Riya's hardest stretch", name: "Riya") == "Sunday evenings look like your hardest stretch", "speaks to the person")
+        check(Words.toYou("Sunday's hard", name: "") == "Sunday's hard", "no name, no change")
     }
 
     static func launch() {

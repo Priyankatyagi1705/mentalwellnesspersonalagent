@@ -1,104 +1,133 @@
 import SwiftUI
 
-/// Everything it knows, where it came from, and a forget that really looks like forgetting.
+/// The You tab: everything it knows, what each thing is for, and a way to delete it.
 @MainActor struct MemoryScreen: View {
     @Environment(Store.self) private var store
+    /// Inside the You tab there is nowhere to go back to.
+    var embedded = false
     @State private var going: Set<String> = []
     @State private var confirming = false
     @State private var madeWith = false
+    @State private var loaded = false      // so it never says "Nothing" before it has looked
 
-    private let order: [(kind: String, title: String)] = [("pattern", "What I noticed"), ("person", "Your people"), ("helps", "What helps"),
-                                                           ("preference", "How you like it"), ("source", "What I've read")]
+    /// What each group is, and what it's used for, in words anyone would understand.
+    private let order: [(kind: String, title: String, use: String)] = [
+        ("source", "Connected data", "What Companion has read. Delete one and it stops being used."),
+        ("pattern", "Patterns it noticed", "Used to know which evenings to get ready for."),
+        ("helps", "What helps you", "Used to choose ideas for a harder evening."),
+        ("person", "Your people", "Used to suggest who to ask. Nothing is sent without your okay."),
+        ("preference", "How you like it", "Learned from your check-ins, so the next plan fits better."),
+    ]
 
     var body: some View {
-        Page {
-            TopBar { store.go(.home) }
-            HeadRow(text: "What I know about you", support: "Forget any of it, for good.", mood: going.isEmpty ? .calm : .sleepy)
-            if store.memories.isEmpty, store.problem == nil {
-                Text("Nothing. A clean page.").font(.lead).foregroundStyle(Ink.soft).padding(.top, 28)
-            }
+        ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if !embedded { TopBar { store.go(.home) } }
+                Text(store.name.isEmpty ? "You" : store.name).font(.hero).accessibilityAddTraits(.isHeader)
+                Text("Everything Companion knows about you. You can delete any of it.").font(.copy).foregroundStyle(Ink.soft)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                ProblemNote { await store.loadMemories() }.padding(.top, 14)
+                if !loaded, store.memories.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
+                } else if store.memories.isEmpty, store.problem == nil {
+                    Panel {
+                        Text("Nothing saved").font(.lead)
+                        Text("When you connect something, it will show up here.").font(.small).foregroundStyle(Ink.soft).padding(.top, 2)
+                    }
+                    .padding(.top, 20)
+                }
                 ForEach(groups, id: \.title) { g in
-                    Text(g.title).font(.lead).padding(.top, 26).padding(.bottom, 8).accessibilityAddTraits(.isHeader)
-                    VStack(spacing: 8) { ForEach(g.items) { row($0) } }
+                    Text(g.title).font(.lead).padding(.top, 26).accessibilityAddTraits(.isHeader)
+                    if !g.use.isEmpty {
+                        Text(g.use).font(.small).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                    }
+                    Panel(padding: 0) {
+                        ForEach(g.items) { m in
+                            row(m)
+                            if m.id != g.items.last?.id { Rectangle().fill(Ink.line.opacity(0.7)).frame(height: 1).padding(.leading, 52) }
+                        }
+                    }
+                    .padding(.top, 10)
                 }
+                Panel(padding: 0) {
+                    action("Connect more data", "plus.circle") { store.go(.connect) }
+                    Rectangle().fill(Ink.line.opacity(0.7)).frame(height: 1).padding(.leading, 52)
+                    action("How Companion works", "info.circle") { madeWith = true }
+                    if !store.memories.isEmpty {
+                        Rectangle().fill(Ink.line.opacity(0.7)).frame(height: 1).padding(.leading, 52)
+                        action("Delete everything", "trash", tint: Ink.hardText) { confirming = true }
+                    }
+                }
+                .padding(.top, 28)
             }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 28)
+            .frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
             .animation(.settle, value: store.memories)
-        } footer: {
-            ProblemNote { await store.loadMemories() }
-            if store.memories.isEmpty { QuietButton(title: "Made with") { madeWith = true } }
-            else {
-                Pair {
-                    QuietButton(title: "Made with") { madeWith = true }
-                } second: {
-                    QuietButton(title: "Forget everything") { confirming = true }
-                }
-            }
         }
-        .task { await store.loadMemories() }
-        .confirmationDialog("Forget everything?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Forget everything", role: .destructive) { Task { await wipe() } }
+        .scrollIndicators(.hidden)
+        .foregroundStyle(Ink.cream)
+        .background(Ink.night.ignoresSafeArea())
+        .task { await store.loadMemories(); loaded = true }
+        .confirmationDialog("Delete everything?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Delete everything", role: .destructive) { Task { await wipe() } }
             Button("Keep it", role: .cancel) {}
-        } message: { Text("What I read, what I noticed and what helped will all be deleted. This can't be undone.") }
+        } message: { Text("What Companion read, what it noticed and what helped will all be deleted. This can't be undone.") }
         .sheet(isPresented: $madeWith) { MadeWithSheet() }
     }
 
-    private var groups: [(title: String, items: [Memory])] {
+    private var groups: [(title: String, use: String, items: [Memory])] {
         let known = Set(order.map(\.kind))
-        var out = order.map { o in (title: o.title, items: store.memories.filter { $0.kind == o.kind }) }
-        out.append((title: "Also", items: store.memories.filter { !known.contains($0.kind) }))
+        var out = order.map { o in (title: o.title, use: o.use, items: store.memories.filter { $0.kind == o.kind }) }
+        out.append((title: "Also", use: "", items: store.memories.filter { !known.contains($0.kind) }))
         return out.filter { !$0.items.isEmpty }
+    }
+    private func icon(_ m: Memory) -> String {
+        switch m.kind {
+        case "pattern": "chart.bar"
+        case "person": "person"
+        case "helps": "heart"
+        case "preference": "slider.horizontal.3"
+        default: SourceIcon.name(m.id.split(separator: ":").last.map(String.init)?.replacingOccurrences(of: "source-", with: "") ?? "")
+        }
     }
     private func row(_ m: Memory) -> some View {
         let gone = going.contains(m.id)
-        return HStack(spacing: 10) {
+        return HStack(spacing: 12) {
+            Image(systemName: icon(m)).font(.system(size: 16)).foregroundStyle(Ink.soft).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
-                Scatter(text: m.title, gone: gone).font(.lead)
-                if !m.detail.isEmpty { Scatter(text: m.detail, gone: gone).font(.small).foregroundStyle(Ink.soft) }
+                Text(m.title).font(.copy.weight(.medium))
+                if !m.detail.isEmpty { Text(m.detail).font(.small).foregroundStyle(Ink.soft) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button { Task { await forget(m) } } label: { Text("Forget").font(.copy.weight(.semibold)).target() }
-                .buttonStyle(.plain).foregroundStyle(Ink.soft).opacity(gone ? 0 : 1).disabled(gone)
-                .accessibilityLabel("Forget \(m.title)")
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Button { Task { await forget(m) } } label: { Image(systemName: "trash").font(.system(size: 15)).target() }
+                .buttonStyle(.plain).foregroundStyle(Ink.faint).disabled(gone)
+                .accessibilityLabel("Delete \(m.title)")
         }
-        .padding(.leading, 18).padding(.trailing, 14).padding(.vertical, 12)
-        .background(Ink.card.opacity(gone ? 0 : 1), in: .rect(cornerRadius: 22))
-        .transition(.opacity)
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 8).frame(minHeight: 56)
+        .opacity(gone ? 0.25 : 1)
+    }
+    private func action(_ title: String, _ icon: String, tint: Color = Ink.cream, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.system(size: 16)).frame(width: 24)
+                Text(title).font(.copy.weight(.medium))
+                Spacer()
+            }
+            .foregroundStyle(tint).padding(.horizontal, 16).frame(minHeight: 52).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
     private func forget(_ m: Memory) async {
         Haptic.soft()
-        withAnimation(.easeIn(duration: 0.9)) { _ = going.insert(m.id) }
-        try? await Task.sleep(for: .seconds(0.85))
+        withAnimation(.easeOut(duration: 0.25)) { _ = going.insert(m.id) }
         await store.forget(m)
         withAnimation(.settle) { _ = going.remove(m.id) }
     }
     private func wipe() async {
         Haptic.success()
-        for m in store.memories { withAnimation(.easeIn(duration: 0.9)) { _ = going.insert(m.id) }; try? await Task.sleep(for: .seconds(0.09)) }
-        try? await Task.sleep(for: .seconds(0.9))
+        withAnimation(.easeOut(duration: 0.3)) { going = Set(store.memories.map(\.id)) }
         await store.forgetEverything()
         going = []
-    }
-}
-
-/// Words that come loose and drift off like dandelion seeds.
-@MainActor struct Scatter: View {
-    @Environment(\.accessibilityReduceMotion) private var still
-    var text: String
-    var gone: Bool
-    var body: some View {
-        let words = text.split(separator: " ").map(String.init)
-        Flow(spacing: 0) {
-            ForEach(Array(words.enumerated()), id: \.offset) { i, w in
-                let r = Double((i * 73 + w.count * 31) % 100) / 100
-                Text(w + (i == words.count - 1 ? "" : " "))
-                    .blur(radius: gone ? 7 : 0).opacity(gone ? 0 : 1)
-                    .offset(x: gone && !still ? 30 + r * 70 : 0, y: gone && !still ? -20 - r * 60 : 0)
-                    .rotationEffect(.degrees(gone && !still ? r * 50 - 15 : 0))
-                    .animation(.easeIn(duration: 0.55).delay(gone ? Double(i) * 0.05 : 0), value: gone)
-            }
-        }
-        .accessibilityElement(children: .ignore).accessibilityLabel(text)
     }
 }
 
@@ -114,7 +143,7 @@ import SwiftUI
     ]
     var body: some View {
         SheetBody {
-            Text("Made with").font(.title).accessibilityAddTraits(.isHeader)
+            Text("How Companion works").font(.title).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 ForEach(partners, id: \.key) { p in
                     HStack {

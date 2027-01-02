@@ -33,7 +33,7 @@ Stream events: {"type":"step","step":Step} {"type":"insight","insight":Insight} 
 A `safety` event means possible danger in the person's words: the app shows 988 and their trusted person at once and stops planning.
 
 ## Rules the agent keeps
-Ask before acting. One message a day. Nothing after 11 PM. Discreet lock-screen text (no names, no feelings).
+Ask before acting. Check in around the evening: ideas when ready, a nudge before each thing they chose, one check-in after. Never two close together. Nothing from 11 PM to 8 AM, and silence when they want space. Discreet lock-screen text (no names, no feelings).
 Evidence for every insight, observed facts kept apart from interpretation, never diagnose, say so when evidence is thin.
 
 ## Voice (Deepgram)

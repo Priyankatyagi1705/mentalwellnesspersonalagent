@@ -119,7 +119,7 @@ final class LevelTrace {
         VStack(alignment: .leading, spacing: 1) {
             Ticker { t in Canvas { ctx, size in drawWave(ctx, size, t) } }
             .frame(height: 28)
-            Text(hint).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.soft).lineLimit(1)
+            Text(hint).font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.soft).lineLimit(1)
         }
     }
     private func drawWave(_ ctx: GraphicsContext, _ size: CGSize, _ t: Double) {

@@ -1,9 +1,13 @@
 import Foundation
 import UserNotifications
 
-/// At most one message a day, nothing from 11 PM to 8 AM, and only the agent's discreet text.
+/// Stays close around a hard evening: ideas when they are ready, a nudge before each thing they chose, a check-in after.
+/// Nothing from 11 PM to 8 AM, never two close together, and only discreet text: no names, no feelings.
 @MainActor final class Notifier {
     static let id = "companion.plan"
+    private static let momentIds = (0 ..< 6).map { "companion.moment.\($0)" }
+    /// Goes up whenever the moments change, so a slower, older request can't add itself back.
+    private var round = 0
     private let defaults = UserDefaults.standard
     /// A bare Mac preview has no bundle, and the system refuses it notifications.
     private var center: UNUserNotificationCenter? { Bundle.main.bundleIdentifier == nil ? nil : .current() }
@@ -36,7 +40,55 @@ import UserNotifications
         }
     }
 
-    /// When to show it, or nil when the rules say to stay quiet.
+    /// One message on the lock screen, and the screen it opens.
+    struct Moment: Equatable { var at: Date; var text: String; var open: Stage }
+
+    /// Before each thing they chose, and once after the last. Never for something a friend hasn't said yes to.
+    nonisolated static func moments(_ plan: Plan, picked: Set<String>, now: Date) -> [Moment] {
+        let chosen = plan.items.filter { picked.contains($0.id) && ["ready", "confirmed"].contains($0.status ?? "ready") }.sorted { $0.at < $1.at }
+        guard let last = chosen.last else { return [] }
+        let c = Week.calendar
+        var all = chosen.map { Moment(at: $0.at.addingTimeInterval(-30 * 60), text: "Coming up soon, if you still feel like it.", open: .plan) }
+        // Two hours after the last thing, or 10:30 PM if that comes first.
+        let latest = c.date(bySettingHour: 22, minute: 30, second: 0, of: last.at) ?? last.at
+        all.append(Moment(at: max(last.at, min(last.at.addingTimeInterval(2 * 3600), latest)), text: "I'm here if you want to talk.", open: .checkin))
+        var kept: [Moment] = []
+        for m in all where m.at > now && (8 ..< 23).contains(c.component(.hour, from: m.at)) {
+            if let before = kept.last, m.at.timeIntervalSince(before.at) < 45 * 60 {
+                if m.open == .checkin { kept.removeLast() } else { continue }      // the check-in matters more
+            }
+            kept.append(m)
+        }
+        return Array(kept.suffix(momentLimit))
+    }
+    nonisolated static let momentLimit = 6
+
+    /// Replaces the moments around the evening with the ones that fit what they chose.
+    func follow(_ plan: Plan, picked: Set<String>) {
+        cancelMoments()
+        guard let center else { return }
+        let moments = Self.moments(plan, picked: picked, now: Date()), mine = round, asking = asking
+        Task {
+            await asking?.value
+            for (id, m) in zip(Self.momentIds, moments) {
+                guard round == mine else { return }
+                let content = UNMutableNotificationContent()
+                content.title = "Companion"
+                content.body = m.text
+                content.sound = .default
+                content.userInfo = ["open": m.open.rawValue]
+                try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, m.at.timeIntervalSinceNow), repeats: false)))
+                // Changed while this one was being added: take it back.
+                if round != mine { center.removePendingNotificationRequests(withIdentifiers: [id]); return }
+            }
+        }
+    }
+    func cancelMoments() {
+        round += 1
+        center?.removePendingNotificationRequests(withIdentifiers: Self.momentIds)
+    }
+
+    /// When to say ideas are ready, or nil when the rules say to stay quiet. That news comes once a day at most.
     nonisolated static func fireDate(_ wanted: Date, now: Date, last: Date?, demoAfter: Double?) -> Date? {
         if let demoAfter { return now.addingTimeInterval(max(1, demoAfter)) }
         let c = Week.calendar
@@ -56,6 +108,7 @@ import UserNotifications
         defaults.removeObject(forKey: "lastNotification")
     }
     func cancel() {
+        cancelMoments()
         center?.removePendingNotificationRequests(withIdentifiers: [Self.id])
         // One that never arrived doesn't use up its day.
         if let last = defaults.object(forKey: "lastNotification") as? Date, last > Date() { defaults.removeObject(forKey: "lastNotification") }
@@ -77,6 +130,10 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
-        Task { @MainActor in store?.openPlan(); done() }
+        let open = response.notification.request.content.userInfo["open"] as? String
+        Task { @MainActor in
+            if open == Stage.checkin.rawValue { store?.openCheckin() } else { store?.openPlan() }
+            done()
+        }
     }
 }

@@ -11,11 +11,11 @@ import SwiftUI
 
     var body: some View {
         Page {
-            HStack(alignment: .center, spacing: 6) {
-                Creature(mood: store.problem == nil ? .curious : .concerned).frame(width: 92, height: 92).accessibilityHidden(true)
+            HStack(alignment: .center, spacing: 10) {
+                if store.problem == nil { ProgressView().controlSize(.small) }
                 Text(span).font(.lead).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.leading, -6)
+            .frame(minHeight: 44)
             if let step {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(step.title).font(.title).accessibilityAddTraits(.isHeader)

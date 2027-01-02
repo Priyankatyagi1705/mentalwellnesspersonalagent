@@ -3,7 +3,7 @@ import Observation
 
 /// Every full-screen moment in the app, in story order.
 enum Stage: String, CaseIterable, Codable {
-    case welcome, connect, helps, rules, reading, insight, home, plan, walk, checkin, learned, memory, safety
+    case welcome, connect, helps, reading, insight, home, plan, walk, checkin, learned, memory, safety
 }
 enum SourceKind: String, CaseIterable, Identifiable, Codable {
     case messages, journal, notes, health, calendar, music, location
@@ -44,7 +44,7 @@ enum SourceKind: String, CaseIterable, Identifiable, Codable {
 
     /// A screen may set this for a late moment (the end of Learned, a talk at night). Cleared on every stage change.
     var lateHour = false
-    var isNight: Bool { lateHour || stage == .walk || stage == .checkin }
+    var isNight: Bool { lateHour || stage == .checkin }
 
     enum TalkState: Equatable { case idle, listening, thinking, speaking, denied }
     enum MessageStatus: Equatable { case none, sending, sent, replied, skipped }
@@ -54,7 +54,11 @@ enum SourceKind: String, CaseIterable, Identifiable, Codable {
 
     /// Autoplay only: shows a screen's closing moment, as if its button had been pressed. Cleared on every stage change.
     var cue: Cue?
-    enum Cue: String { case planSet, goodNight }
+    enum Cue: String { case planSet }
+
+    /// Which tab home is on. Kept here so coming back lands where the person left.
+    var tab: HomeTab = .today
+    enum HomeTab: String { case today, insights, you }
 
     /// Counts screen changes, so the newest screen is always on top.
     var visit = 0

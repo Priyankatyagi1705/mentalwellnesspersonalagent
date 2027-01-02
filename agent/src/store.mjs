@@ -46,9 +46,9 @@ export function openStore(dir = DATA_DIR) {
     memories: session => q('SELECT body FROM memories WHERE session=? ORDER BY made DESC').all(session).map(parse),
     forgetMemory: (session, id) => q('DELETE FROM memories WHERE session=? AND id=?').run(session, id).changes > 0,
 
-    /** The last 50 things the agent did, for showing it at work: tool, partner, live or local, milliseconds. Never words, names or ids. */
-    trace({ tool, partner = 'sprite', status = 'local', ms, ok = true, model }) {
-      q('INSERT INTO trace (body) VALUES (?)').run(JSON.stringify({ at: new Date().toISOString().replace(/\.\d+/, ''), tool, partner, status, ms, ok, ...(model ? { model } : {}) }));
+    /** The last 50 things the agent did, for showing it at work: tool, partner, live or local, milliseconds, and why a submission was refused. Never the person's words or names. */
+    trace({ tool, partner = 'sprite', status = 'local', ms, ok = true, model, why }) {
+      q('INSERT INTO trace (body) VALUES (?)').run(JSON.stringify({ at: new Date().toISOString().replace(/\.\d+/, ''), tool, partner, status, ms, ok, ...(model ? { model } : {}), ...(why ? { why } : {}) }));
       q('DELETE FROM trace WHERE n <= (SELECT MAX(n) FROM trace) - 50').run();
     },
     traces: () => q('SELECT body FROM trace ORDER BY n DESC').all().map(parse),

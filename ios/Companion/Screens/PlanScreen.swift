@@ -5,7 +5,6 @@ import SwiftUI
     @Environment(Store.self) private var store
     @State private var asking = false
     @State private var own = false
-    @State private var celebrations = 0
     enum Ending { case none, set, space }
     @State private var ending: Ending
     init(ending: Ending = .none) { _ending = State(initialValue: ending) }
@@ -26,7 +25,7 @@ import SwiftUI
                        send: "Make it that") { words in Task { await store.say(words) } }
         }
         .onChange(of: status) { _, now in
-            if now == "confirmed" { Haptic.success(); celebrations += 1 }
+            if now == "confirmed" { Haptic.success() }
             if now == "declined", let id = friendItem?.id { withAnimation(.settle) { _ = store.picked.remove(id) } }
         }
     }
@@ -79,11 +78,6 @@ import SwiftUI
             Headline(text: "What sounds good \(onDay)?")
             SaidNote().padding(.top, store.said.isEmpty && store.talk != .thinking ? 0 : 14)
             SkyStrip(sky: plan.sky)
-                .overlay(alignment: .bottomTrailing) {
-                    // Sitting in the view it is offering.
-                    Creature(mood: !store.picked.isEmpty ? .happy : .curious, cheer: celebrations).frame(width: 92, height: 92)
-                        .padding(.trailing, 22).padding(.bottom, 10).accessibilityHidden(true)
-                }
                 .padding(.top, 14).reveal(0.05)
             VStack(spacing: 10) {
                 ForEach(Array(plan.items.enumerated()), id: \.element.id) { i, item in
@@ -100,7 +94,6 @@ import SwiftUI
             }
             .animation(.settle, value: store.picked)
         }
-        .overlay { Celebration(trigger: celebrations).ignoresSafeArea() }
     }
 
     @ViewBuilder private func option(_ item: PlanItem, _ plan: Plan) -> some View {
@@ -187,7 +180,7 @@ import SwiftUI
 
     private var allSet: some View {
         Page(land: true) {
-            Creature(mood: .happy).frame(width: 224, height: 224).frame(maxWidth: .infinity).padding(.top, 28).accessibilityHidden(true)
+            Mark(icon: "checkmark", size: 88).padding(.top, 120)
             Headline(text: "See you \(day).", support: first).padding(.top, 24)
         } footer: {
             ProblemNote { await start() }
@@ -206,7 +199,7 @@ import SwiftUI
     }
     private var space: some View {
         Page(land: true) {
-            Creature(mood: .calm).frame(width: 224, height: 224).frame(maxWidth: .infinity).padding(.top, 28).accessibilityHidden(true)
+            Mark(icon: "moon.fill", size: 88).padding(.top, 120)
             Headline(text: "Okay. The night is yours.", support: "That's a real answer. I'll stay quiet.").padding(.top, 24)
         } footer: {
             PrimaryButton(title: "Thanks") { store.go(.home) }

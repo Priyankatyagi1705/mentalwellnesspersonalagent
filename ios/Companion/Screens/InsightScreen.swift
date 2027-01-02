@@ -55,7 +55,6 @@ import SwiftUI
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !typeSize.isAccessibilitySize { Creature(mood: looking ? .curious : revised ? .happy : .calm).frame(width: 84, height: 84).accessibilityHidden(true) }
             }
             PatternGrid(insight: i, revealed: lit)
                 .padding(.top, 10)
@@ -83,7 +82,7 @@ import SwiftUI
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20).background(Ink.lilac, in: .rect(cornerRadius: 26))
+            .padding(20).background(Ink.card, in: .rect(cornerRadius: 16))
             .padding(.top, 12).opacity(looking ? 0.35 : 1).transition(.opacity.combined(with: .offset(y: 16))) }
         } footer: {
             ProblemNote { await store.confirmInsight() }
@@ -139,7 +138,7 @@ import SwiftUI
     }
     private var empty: some View {
         Page {
-            Creature(mood: .calm).frame(width: 180, height: 180).padding(.top, 40).accessibilityHidden(true)
+            Mark(icon: "chart.bar").padding(.top, 60)
             Headline(text: "No pattern yet", support: "That's fine. I'll keep looking, or you can share a little more.").padding(.top, 20)
         } footer: {
             ProblemNote { await store.read() }

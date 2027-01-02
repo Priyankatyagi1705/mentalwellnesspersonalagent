@@ -4,7 +4,6 @@ import SwiftUI
 @MainActor struct WelcomeScreen: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.dynamicTypeSize) private var typeSize
     enum Beat: Int { case asleep, name, hard, enough }
     @State private var beat: Beat = .asleep
     @State private var name = ""
@@ -20,9 +19,9 @@ import SwiftUI
             let tight = geo.size.height < 640 || typing
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    creature(size: typeSize.isAccessibilitySize ? 130 : tight ? 160 : beat.rawValue <= 1 ? 264 : 224)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, tight ? 8 : geo.size.height * 0.06)
+                    Image(systemName: "leaf.fill").font(.system(size: 28, weight: .medium)).foregroundStyle(Ink.onPeach)
+                        .frame(width: 60, height: 60).background(Ink.peach, in: .rect(cornerRadius: 15)).accessibilityHidden(true)
+                        .padding(.top, tight ? 24 : geo.size.height * 0.14)
                     words.padding(.top, tight ? 18 : 30)
                     Spacer(minLength: 24)
                     footer
@@ -43,21 +42,6 @@ import SwiftUI
             Task { try? await Task.sleep(for: .seconds(0.7)); giveName() }
         }
         .onChange(of: store.topic) { _, new in if !new.isEmpty, new != topic { choose(new) } }
-    }
-
-    private func creature(size: CGFloat) -> some View {
-        Creature(mood: mood)
-            .frame(width: size, height: size)
-            .scaleEffect(beat == .asleep && !still ? 0.92 : 1, anchor: .bottom)
-            .accessibilityLabel("Companion, a small round creature")
-    }
-    private var mood: Mood {
-        switch beat {
-        case .asleep: .asleep
-        case .name: typing ? .listening : .happy
-        case .hard: .listening
-        case .enough: .happy
-        }
     }
 
     @ViewBuilder private var words: some View {
@@ -98,7 +82,7 @@ import SwiftUI
             #endif
             .onSubmit(giveName)
             .padding(.horizontal, 20).frame(minHeight: 64)
-            .background(Ink.card, in: .rect(cornerRadius: 22))
+            .background(Ink.card, in: .rect(cornerRadius: 16))
             .accessibilityLabel("Your first name")
     }
 

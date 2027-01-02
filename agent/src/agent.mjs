@@ -21,6 +21,12 @@ const debug = process.env.COMPANION_DEBUG ? (...a) => console.error('debug', ...
 // Drafts before the plan that cites them, submissions before the reply that talks about them.
 const order = call => ({ flag_danger: 0, submit_plan: 2, submit_insight: 2, correct_insight: 2, reply: 3 })[call.function.name] ?? 1;
 
+/** Why a submission was refused, for the log. Anything quoted or in brackets, and every name, is taken out first. */
+export function reasons(out, ctx) {
+  const names = [ctx.name, ...(ctx.sig?.people ?? []).map(p => p.name), ...(ctx.avoid ?? [])].filter(Boolean);
+  return [out.errors ?? out.error].flat().map(e => names.reduce((t, n) => t.replaceAll(n, 'NAME'), String(e).replace(/"[^"]*"/g, '"..."').replace(/ ?\([^)]*\)/g, ''))).join(' ').slice(0, 300);
+}
+
 /** Runs one tool, remembers its findings and shows its step once. */
 export async function runTool(tools, name, args, ctx) {
   const tool = tools[name];
@@ -30,7 +36,7 @@ export async function runTool(tools, name, args, ctx) {
   try { result = await tool.run(args ?? {}, ctx); } catch (e) { debug(name, e); trace({ ok: false }); return { error: 'That did not work with those arguments. Check them and try again.' }; }
   const refused = !!(result.out?.errors || result.out?.error);
   if (refused) debug(name, result.out);
-  trace({ ok: !refused, ...result.via });
+  trace({ ok: !refused, ...(refused ? { why: reasons(result.out, ctx) } : {}), ...result.via });
   for (const f of [result.finding].flat().filter(Boolean)) ctx.findings.set(f.name, f);
   if (result.step && !ctx.shown.has(result.step.title)) { ctx.shown.add(result.step.title); await ctx.step(result.step); }
   return result.out;

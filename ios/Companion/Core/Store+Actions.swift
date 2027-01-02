@@ -221,6 +221,13 @@ extension Store {
         default: break
         }
         plan = p
+        if picksSent != nil { stayClose() }
+    }
+
+    /// Lines up the nudges and the check-in around what they chose.
+    private func stayClose() {
+        guard let plan, !wantsSpace, feeling == nil else { return notifier.cancelMoments() }
+        notifier.follow(plan, picked: picked)
     }
 
     /// The person settled on their picks, usually days ahead. Tells the agent. Safe to call twice.
@@ -229,6 +236,7 @@ extension Store {
         wantsSpace = false
         if picked.isEmpty { picked = Set(plan.items.map(\.id)) }
         save()
+        stayClose()
         let chosen = picked
         guard picksSent?.plan != plan.id || picksSent?.picked != chosen else { return }
         do {
@@ -271,6 +279,7 @@ extension Store {
     func checkin(_ feeling: String) async {
         self.feeling = feeling
         problem = nil
+        notifier.cancelMoments()      // they just told us
         await perform("checkin") { [self] in
             guard let plan else { go(.learned); return }
             do {
@@ -286,7 +295,9 @@ extension Store {
 
     func loadMemories() async {
         problem = nil
-        do { memories = try await withFallback { try await $0.memories() } } catch { problem = plain(error) }
+        do {
+            memories = try await withFallback { try await $0.memories() }.map { var m = $0; if m.kind == "pattern" { m.title = Words.toYou(m.title, name: name) }; return m }
+        } catch { problem = plain(error) }
     }
 
     func forget(_ memory: Memory) async {
@@ -373,6 +384,12 @@ extension Store {
         if plan == nil { Task { await preparePlan() } }
     }
 
+    /// From the evening's check-in message.
+    func openCheckin() {
+        guard plan != nil, feeling == nil else { return openPlan() }
+        go(.checkin)
+    }
+
     // MARK: Talking
 
     func startTalking() async {
@@ -382,6 +399,10 @@ extension Store {
         let id = UUID(); talkID = id
         problem = nil; heard = ""; said = ""
         talk = .listening
+        if let clip = standIn {
+            Task { await voice.speak("", clip: clip) { [weak self] in if self?.talkID == id, self?.talk == .listening { self?.level = $0 } } }
+            return
+        }
         let allowed = await voice.allowed()
         guard talkID == id, talk == .listening else { return }      // let go while the system was asking
         guard allowed else { talk = .denied; return }
@@ -393,9 +414,19 @@ extension Store {
         } catch { talk = .idle; problem = "The microphone isn't available right now. You can type instead." }
     }
 
+    /// The clip given with `-sayClip`, for filming.
+    private var standIn: Data? {
+        #if DEBUG
+        options.sayClip.flatMap { try? Data(contentsOf: URL(filePath: $0)) }
+        #else
+        nil
+        #endif
+    }
+
     func stopTalking() async {
         guard talk == .listening else { return }
         level = 0
+        if let clip = standIn { voice.stopPlaying(); await converse(audio: clip, text: nil); return }
         guard let clip = voice.finishRecording() else {     // a tap, or nothing recorded
             talk = .idle; talkID = UUID()
             return
@@ -417,8 +448,9 @@ extension Store {
         talkTask?.cancel()
         let id = UUID(); talkID = id
         talk = .thinking
-        // "night": the ten-second talk on Home, day or night. It wants a short "I hear you", never advice.
-        let context = stage == .home ? "night" : stage.rawValue
+        // "night": late on Home, it only wants a short "I hear you". By day the agent may also change the plan.
+        let hour = Week.calendar.component(.hour, from: now)
+        let context = stage == .home && (hour >= 18 || hour < 5) ? "night" : stage.rawValue
         let task = Task { @MainActor [self] in
             @MainActor func run(_ client: AgentClient) async throws -> String? {
                 var link: String?
@@ -522,7 +554,10 @@ extension Store {
             withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
                 if let i = steps.firstIndex(where: { $0.id == s.id }) { steps[i] = s } else { steps.append(s) }
             }
-        case "insight": if let i = e.insight { withAnimation(.easeInOut(duration: 0.5)) { insight = i } }
+        case "insight": if var i = e.insight {
+            i.headline = Words.toYou(i.headline, name: name); i.why = Words.toYou(i.why, name: name)
+            withAnimation(.easeInOut(duration: 0.5)) { insight = i }
+        }
         case "plan": if let p = e.plan { withAnimation(.easeInOut(duration: 0.5)) { setPlan(p) } }
         case "safety": showSafety(e.text)
         case "error": throw AgentFailure.said(e.message ?? "Something went wrong on my side. Try again in a moment.")
@@ -534,6 +569,7 @@ extension Store {
         plan = p
         picked = picked.intersection(p.items.map(\.id))
         if !wantsSpace { notifier.schedule(p, demoAfter: options.demoNotify) }
+        if picksSent != nil, !picked.isEmpty { stayClose() } else { notifier.cancelMoments() }
         save()
     }
 

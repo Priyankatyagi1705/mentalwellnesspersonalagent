@@ -11,7 +11,7 @@ import SwiftUI
             ScrollView {
                 VStack(spacing: 0) {
                     Spacer(minLength: 12)
-                    Creature(mood: mood).frame(width: geo.size.height < 640 ? 130 : 190, height: geo.size.height < 640 ? 130 : 190).accessibilityHidden(true)
+                    Mark(icon: symbol, size: 88)
                     VStack(spacing: 8) {
                         Text(title).font(.hero).contentTransition(.opacity).accessibilityAddTraits(.isHeader)
                         if let support { Text(support).font(.lead).foregroundStyle(Ink.soft) }
@@ -27,14 +27,13 @@ import SwiftUI
             .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize)
         }
         .onChange(of: store.feeling) { _, f in if answer == nil, let f { withAnimation(.settle) { answer = f } } }
-        .overlay { Celebration(trigger: answer == "better" ? 1 : 0).ignoresSafeArea() }
         .foregroundStyle(Ink.cream)
         .background { DayBackground().ignoresSafeArea() }
     }
 
     private var day: String { store.hardDay ?? "time" }
     private var friend: Person? { store.signals.trusted }
-    private var mood: Mood { switch answer { case nil: .calm; case "better": .happy; case "same": .calm; default: .concerned } }
+    private var symbol: String { switch answer { case nil: "moon.stars.fill"; case "harder": "person.2.fill"; default: "checkmark" } }
     private var title: String {
         switch answer { case nil: "How was tonight?"; case "better": "I'm so glad."; case "same": "Okay. Still counts."; default: "I'm sorry. That's hard." }
     }
@@ -59,7 +58,7 @@ import SwiftUI
                 if let friend {
                     CallTrusted(name: friend.name) {
                         Label("Call \(friend.name)", systemImage: "phone.fill").font(.lead).foregroundStyle(Ink.onPeach)
-                            .frame(maxWidth: .infinity, minHeight: 64).background(Ink.peach, in: .rect(cornerRadius: 24)).contentShape(Rectangle())
+                            .frame(maxWidth: .infinity, minHeight: 64).background(Ink.peach, in: .rect(cornerRadius: 16)).contentShape(Rectangle())
                     }.reveal(0.2)
                 }
                 QuietButton(title: "Get support now") { store.go(.safety) }.reveal(0.28)

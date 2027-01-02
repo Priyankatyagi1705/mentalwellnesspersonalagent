@@ -49,7 +49,6 @@ extension Store {
         connected = Set(SourceKind.allCases); importedChat = "Sam"
         signals = SampleLife(now: now).everything
         if stage == .helps { signals.helps = []; return }
-        if stage == .rules { return }
         let target = Week.sunday(after: now)
         let understood = RecordedAgent.events("understand", target: target), planned = RecordedAgent.events("plan", target: target)
         if stage == .reading { steps = Array(understood.compactMap(\.step).prefix(4)); working = true; return }

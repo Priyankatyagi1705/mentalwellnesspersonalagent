@@ -120,3 +120,11 @@ extension JSONEncoder {
         return e
     }()
 }
+
+enum Words {
+    /// The agent sometimes writes about the person by name. On their own phone it should say "your".
+    static func toYou(_ text: String, name: String) -> String {
+        guard !name.isEmpty else { return text }
+        return ["'s", "\u{2019}s"].reduce(text) { $0.replacingOccurrences(of: name + $1, with: "your") }
+    }
+}

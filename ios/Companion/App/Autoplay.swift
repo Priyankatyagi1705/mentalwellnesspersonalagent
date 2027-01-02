@@ -35,8 +35,6 @@ import SwiftUI
         store.setHelps(SampleLife(now: store.now).helps)
         store.go(.helps)
         await hold(5)
-        store.go(.rules)
-        await hold(6)
 
         await store.read()
         if store.problem != nil { await hold(2); await store.read() }
@@ -76,12 +74,11 @@ import SwiftUI
         await store.checkin("better")
         await until(60) { store.stage == .learned || store.problem != nil }
         await hold(7)
-        show(.goodNight)
-        await hold(6)
         await store.loadMemories()
-        store.go(.memory)
-        await hold(7)
+        store.tab = .you
         store.go(.home)
+        await hold(7)
+        store.tab = .today
     }
 
     private func show(_ cue: Store.Cue) {

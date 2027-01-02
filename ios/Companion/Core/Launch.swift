@@ -3,6 +3,7 @@ import Foundation
 /// Launch arguments, for demos and tests.
 /// `-stage plan` `-now 2027-01-03T17:00:00-08:00` `-offline` `-useSample NO` `-demoNotify 5`
 /// `-autoplay` (hands-free story, for filming) `-pace 1.5` (slower) `-fresh` (ignore what was saved) `-mute`
+/// `-sayClip /path/to.m4a` (stands in for the microphone, debug builds only)
 struct Launch: Sendable {
     var stage: Stage?
     var fixedNow: Date?
@@ -12,6 +13,8 @@ struct Launch: Sendable {
     var autoplay = false
     var fresh = false
     var mute = false
+    /// A spoken clip to use where the microphone would be, so a filmed run never records the room.
+    var sayClip: String?
     /// Multiplies every wait in the recording and in autoplay.
     var pace = 1.0
 
@@ -29,6 +32,7 @@ struct Launch: Sendable {
         autoplay = args.contains("-autoplay")
         mute = args.contains("-mute")
         fresh = args.contains("-fresh")
+        sayClip = value("-sayClip")
         if let p = value("-pace").flatMap(Double.init), p > 0 { pace = p }
         demoNotify = value("-demoNotify").flatMap(Double.init)
     }

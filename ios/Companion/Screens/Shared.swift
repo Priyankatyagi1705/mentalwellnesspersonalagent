@@ -9,6 +9,8 @@ import SwiftUI
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Short pages stand on the hills. Pages that scroll get open sky and a solid base under their buttons.
     var land = false
+    /// No sky: for screens that are a form.
+    var plain = false
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
 
@@ -45,8 +47,8 @@ import SwiftUI
         .foregroundStyle(Ink.cream)
         .background {
             ZStack(alignment: .bottom) {
-                DayBackground(horizon: land ? 0.8 : 1).ignoresSafeArea()
-                if !land {
+                if plain { Ink.night.ignoresSafeArea() } else { DayBackground(horizon: land ? 0.8 : 1).ignoresSafeArea() }
+                if !land, !plain {
                     LinearGradient(colors: [Ink.night.opacity(0), Ink.night], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.7))
                         .frame(height: 320).ignoresSafeArea(edges: .bottom)
                 }
@@ -69,24 +71,19 @@ enum Gap {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(text).font(.hero).accessibilityAddTraits(.isHeader)
-            if let support { Text(support).font(.lead).foregroundStyle(Ink.soft) }
+            if let support { Text(support).font(.copy).foregroundStyle(Ink.soft) }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// Headline with the creature beside it. At the largest text sizes the words get the whole width.
+/// Headline at the top of a page.
 @MainActor struct HeadRow: View {
-    @Environment(\.dynamicTypeSize) private var size
     var text: String
     var support: String?
     var mood: Mood
     var body: some View {
-        HStack(alignment: .bottom) {
-            Headline(text: text, support: support)
-            Spacer(minLength: 0)
-            if !size.isAccessibilitySize { Creature(mood: mood).frame(width: 92, height: 92).accessibilityHidden(true) }
-        }
+        Headline(text: text, support: support).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -236,7 +233,7 @@ extension Animation {
     }
 }
 
-/// Setup is three short steps, and you can always go back one.
+/// Setup is two short steps, and you can always go back one.
 @MainActor struct SetupBar: View {
     var step: Int
     var back: () -> Void
@@ -244,13 +241,13 @@ extension Animation {
         HStack(spacing: 8) {
             Button(action: back) { Image(systemName: "chevron.left").font(.system(size: 18, weight: .bold)).target() }
                 .buttonStyle(.plain).padding(.leading, -14).accessibilityLabel("Back")
-            ForEach(1 ... 3, id: \.self) { i in
-                Capsule().fill(i <= step ? Ink.peach : Ink.card).frame(height: 8)
+            ForEach(1 ... 2, id: \.self) { i in
+                Capsule().fill(i <= step ? Ink.peach : Ink.line).frame(height: 4)
             }
             Color.clear.frame(width: 30, height: 1)
         }
         .frame(height: 44).padding(.top, -10).padding(.bottom, 4)
-        .accessibilityElement(children: .contain).accessibilityLabel("Step \(step) of 3")
+        .accessibilityElement(children: .contain).accessibilityLabel("Step \(step) of 2")
     }
 }
 @MainActor struct TopBar<Trailing: View>: View {
@@ -419,6 +416,10 @@ extension Signals {
     /// Messages they sent between 10 PM and 4 AM, newest last.
     var lateTexts: [Message] {
         messages.filter { $0.fromMe && { $0 >= 22 || $0 < 4 }(cal.component(.hour, from: $0.at)) }.sorted { $0.at < $1.at }
+    }
+    /// How many late texts each evening held. After midnight still counts as the evening before.
+    var lateByEvening: [String: Int] {
+        Dictionary(grouping: lateTexts) { Week.day($0.at.addingTimeInterval(-4 * 3600)) }.mapValues(\.count)
     }
     var recentNights: [SleepNight] { Array(sleep.sorted { $0.day < $1.day }.suffix(35)) }
     var shortNights: [SleepNight] { recentNights.filter { $0.hours < 5 } }

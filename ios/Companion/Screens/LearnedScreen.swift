@@ -1,18 +1,13 @@
 import SwiftUI
 
-/// What helped, one promise for next week, then the light goes down.
+/// What helped, and one promise for next week.
 @MainActor struct LearnedScreen: View {
     @Environment(Store.self) private var store
     @State private var copy: Keepsake?
     @State private var saving = false
-    @State private var asleep: Bool
-    init(asleep: Bool = false) { _asleep = State(initialValue: asleep) }
 
     var body: some View {
-        ZStack {
-            if asleep { goodnight.transition(.opacity) } else { learned.transition(.opacity) }
-        }
-        .sheet(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } })) { if let copy { KeepsakeSheet(copy: copy) } }
+        learned.sheet(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } })) { if let copy { KeepsakeSheet(copy: copy) } }
     }
 
     private var day: String { store.hardDay ?? "week" }
@@ -29,7 +24,7 @@ import SwiftUI
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(18).background([Ink.sun, Ink.leaf, Ink.sky][i % 3], in: .rect(cornerRadius: 24))
+                    .padding(18).background(Ink.card, in: .rect(cornerRadius: 16))
                     .accessibilityElement(children: .combine)
                     .reveal(0.15 + Double(i) * 0.14)
                 }
@@ -41,14 +36,14 @@ import SwiftUI
                     Text(sleepLine).font(.lead).fixedSize(horizontal: false, vertical: true)
                     SleepBars(nights: Array(store.signals.recentNights.suffix(29)), highlight: marked).frame(height: 150)
                 }
-                .padding(18).background(Ink.card, in: .rect(cornerRadius: 26)).padding(.top, 10).reveal(0.8)
+                .padding(18).background(Ink.card, in: .rect(cornerRadius: 16)).padding(.top, 10).reveal(0.8)
             }
         } footer: {
             ProblemNote { await keep() }
             Pair {
                 QuietButton(title: saving ? "Saving" : "Keep a copy") { Task { await keep() } }.disabled(saving)
             } second: {
-                PrimaryButton(title: "Good night") { sleep() }
+                PrimaryButton(title: "Done") { store.tab = .today; store.go(.home) }
             }
         }
     }
@@ -59,7 +54,7 @@ import SwiftUI
             Text("Ideas ready by \(store.readyDay)").font(.title)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20).background(Ink.lilac, in: .rect(cornerRadius: 26))
+        .padding(20).background(Ink.leaf, in: .rect(cornerRadius: 16))
         .accessibilityElement(children: .combine)
     }
 
@@ -76,27 +71,6 @@ import SwiftUI
         let k = await store.keepsake()
         saving = false
         if let k { Haptic.success(); copy = k }
-    }
-    private func sleep() {
-        Haptic.soft()
-        withAnimation(.easeInOut(duration: 1.4)) { store.lateHour = true; asleep = true }
-    }
-
-    private var goodnight: some View {
-        VStack(spacing: 0) {
-            Spacer()
-            Spoken(text: "Sleep well\(store.name.isEmpty ? "" : ", \(store.name)").", pace: 0.22, delay: 0.7).font(.hero)
-            Spoken(text: "I've got next \(day).", pace: 0.18, delay: 1.9, ink: Ink.soft).font(.lead).padding(.top, 10)
-            Creature(mood: .asleep).frame(width: 230, height: 230).padding(.top, 34).accessibilityHidden(true)
-            Spacer(); Spacer()
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { DayBackground().ignoresSafeArea() }
-        .contentShape(Rectangle())
-        .onTapGesture { store.go(.home) }
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityHint("Goes home")
-        .onAppear { store.lateHour = true }
     }
 }
 
@@ -117,7 +91,7 @@ import SwiftUI
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20).background(Ink.paper, in: .rect(cornerRadius: 12)).padding(.top, 18)
             ShareLink(item: copy.markdown) {
-                Text("Share it").font(.lead).foregroundStyle(Ink.onPeach).frame(maxWidth: .infinity, minHeight: 56).background(Ink.peach, in: .capsule)
+                Text("Share it").font(.lead).foregroundStyle(Ink.onPeach).frame(maxWidth: .infinity, minHeight: 56).background(Ink.peach, in: .rect(cornerRadius: 16))
             }
             .buttonStyle(.plain).padding(.top, 20)
             if let u = copy.url.flatMap(URL.init(string:)) { TextAction(title: "Open in Box") { openURL(u) } }
