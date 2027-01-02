@@ -132,7 +132,7 @@ import SwiftUI
 
     private var texts: some View {
         VStack(alignment: .trailing, spacing: 12) {
-            ForEach(Array(s.lateTexts.suffix(4).enumerated()), id: \.element.id) { i, m in
+            ForEach(Array(s.lateTexts.suffix(2).enumerated()), id: \.element.id) { i, m in
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("\(When.short(m.at)), \(When.time(m.at))").font(.small).foregroundStyle(Ink.soft)
                     Bubble(text: m.text, mine: true)

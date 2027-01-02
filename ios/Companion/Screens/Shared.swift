@@ -11,12 +11,14 @@ import SwiftUI
     var land = false
     /// No sky: for screens that are a form.
     var plain = false
+    /// Brings the view with this id up into sight when it changes.
+    var reveal: String?
     @ViewBuilder var content: Content
     @ViewBuilder var footer: Footer
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
+            ScrollViewReader { reader in ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     content
                     if typeSize.isAccessibilitySize { footerStack.padding(.top, 32) }
@@ -29,6 +31,10 @@ import SwiftUI
             }
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: reveal) { _, id in
+                guard let id else { return }
+                Task { try? await Task.sleep(for: .seconds(0.35)); withAnimation(.settle) { reader.scrollTo(id, anchor: .bottom) } }
+            } }
             .mask {
                 VStack(spacing: 0) {
                     Rectangle().ignoresSafeArea(edges: .top)
@@ -469,6 +475,7 @@ extension Store {
     }
     func isToday(_ day: String) -> Bool { day == Week.day(now) }
     func checkHealth() async -> Health? { try? await agent.health() }
+    func recentActivity() async -> [Deed] { (try? await agent.activity()) ?? [] }
     /// What a source actually handed over, in one short line.
     func received(_ kind: SourceKind) -> String? {
         func n(_ c: Int, _ one: String, _ many: String) -> String? { c == 0 ? nil : Count.of(c, one, many) }

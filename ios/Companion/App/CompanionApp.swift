@@ -36,6 +36,9 @@ import SwiftUI
     private var root: some View {
         RootView()
             .environment(store)
+            #if os(iOS) && DEBUG
+            .task { if store.options.touches { try? await Task.sleep(for: .seconds(0.5)); TouchDots.attach() } }
+            #endif
             .task { if store.options.autoplay { await Autoplay(store).run() } }
             .onChange(of: phase) { _, now in if now == .active { Task { await store.refresh() } } }
     }

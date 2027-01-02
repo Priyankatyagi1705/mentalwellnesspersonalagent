@@ -19,7 +19,9 @@ import SwiftUI
         await hold(4)
         store.name = "Riya"
         await hold(1.4)
-        store.topic = "A breakup"
+        store.setTopic("A breakup")
+        await hold(2.5)
+        await store.say("We used to cook dinner together every Sunday. Now those evenings just feel really long.")
         await hold(3)
         await store.begin()
         await hold(2)

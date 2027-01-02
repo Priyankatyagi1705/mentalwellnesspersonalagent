@@ -95,6 +95,8 @@ struct AgentEvent: Codable {
 }
 struct LatestPlan: Codable { var plan: Plan?; var preparedBy: String?; var preparedAt: Date? }
 struct SendResult: Codable { var status: String; var reply: String?; var simulated: Bool? }
+/// One thing the agent just did, from its own log: which service, and how long it took. Never anyone's words.
+struct Deed: Codable, Equatable { var tool: String; var partner: String; var status: String; var ms: Int?; var ok: Bool? }
 struct Health: Codable { var ok: Bool; var sprite: String?; var model: String?; var connector: String?; var partners: [String: String]? }
 struct Keepsake: Codable, Equatable { var title: String; var markdown: String; var savedTo: String; var url: String? }
 
@@ -122,9 +124,23 @@ extension JSONEncoder {
 }
 
 enum Words {
+    /// "16:00" becomes "4 PM", and "Sunday, 2027-01-03" becomes "Sunday".
+    static func spoken(_ text: String) -> String {
+        var s = text.replacingOccurrences(of: #",?\s*(\bon\s+)?\(?\b\d{4}-\d{2}-\d{2}\b\)?"#, with: "", options: .regularExpression)
+        while let r = s.range(of: #"\b(1[3-9]|2[0-3]):[0-5]\d\b"#, options: .regularExpression) {
+            let p = s[r].split(separator: ":"), h = Int(p[0])! - 12
+            s.replaceSubrange(r, with: p[1] == "00" ? "\(h) PM" : "\(h):\(p[1]) PM")
+        }
+        return s.replacingOccurrences(of: #"PM\s?PM"#, with: "PM", options: [.regularExpression, .caseInsensitive])
+    }
     /// The agent sometimes writes about the person by name. On their own phone it should say "your".
     static func toYou(_ text: String, name: String) -> String {
         guard !name.isEmpty else { return text }
         return ["'s", "\u{2019}s"].reduce(text) { $0.replacingOccurrences(of: name + $1, with: "your") }
     }
+}
+
+extension Signals {
+    /// The same signals, for comparing. The first thing they told it is stamped with the clock, which moves.
+    var ignoringTimes: Signals { var s = self; for i in s.notes.indices where s.notes[i].id == "told-first" { s.notes[i].at = .distantPast }; return s }
 }

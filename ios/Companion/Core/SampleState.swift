@@ -80,6 +80,7 @@ extension Store {
 struct NoAgent: AgentClient {
     private func none() -> AsyncThrowingStream<AgentEvent, Error> { .init { $0.finish(throwing: AgentFailure.unreachable) } }
     func health() async throws -> Health { throw AgentFailure.unreachable }
+    func activity() async throws -> [Deed] { [] }
     func startSession(name: String, topic: String, now: Date) async throws { throw AgentFailure.unreachable }
     func send(_ signals: Signals) async throws { throw AgentFailure.unreachable }
     func understand() -> AsyncThrowingStream<AgentEvent, Error> { none() }

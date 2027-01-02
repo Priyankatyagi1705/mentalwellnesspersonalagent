@@ -155,6 +155,12 @@ final class CoreTests: XCTestCase {
         check(around([item("walk", 16)], now: date(2027, 1, 3, 17)).map(\.open) == [.checkin], "past nudges are dropped")
         check(around([]).isEmpty, "nothing chosen, nothing sent")
         check(Words.toYou("Sunday evenings look like Riya's hardest stretch", name: "Riya") == "Sunday evenings look like your hardest stretch", "speaks to the person")
+        check(Words.spoken("I moved the walk to 16:00 so it ends by 17:30.") == "I moved the walk to 4 PM so it ends by 5:30 PM.", "plain clock times")
+        check(Words.spoken("free for a call at 7:30 PM on Sunday, 2027-01-03?") == "free for a call at 7:30 PM on Sunday?", "no computer dates")
+        check(Words.spoken("Dinner at 7 PM, 10:45 AM brunch") == "Dinner at 7 PM, 10:45 AM brunch", "leaves good times alone")
+        var a = Signals(), b = Signals()
+        a.notes = [JournalEntry(id: "told-first", at: now, text: "x")]; b.notes = [JournalEntry(id: "told-first", at: now.addingTimeInterval(9), text: "x")]
+        check(a.ignoringTimes == b.ignoringTimes, "the clock alone is not a change")
         check(Words.toYou("Sunday's hard", name: "") == "Sunday's hard", "no name, no change")
     }
 

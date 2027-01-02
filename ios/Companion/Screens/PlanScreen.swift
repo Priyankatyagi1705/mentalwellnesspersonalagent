@@ -73,7 +73,7 @@ import SwiftUI
     // MARK: Options
 
     private func options(_ plan: Plan) -> some View {
-        Page {
+        Page(reveal: store.reply != nil && (status == "confirmed" || status == "declined") ? "reply" : nil) {
             TopBar { store.go(.home) }
             Headline(text: "What sounds good \(onDay)?")
             SaidNote().padding(.top, store.said.isEmpty && store.talk != .thinking ? 0 : 14)
@@ -110,7 +110,7 @@ import SwiftUI
                     }
                     if status == "declined" { Text("That's okay. The other ideas are still good.").font(.copy).padding(.top, 4).padding(.leading, 14) }
                 }
-                .padding(.leading, 12).transition(.opacity.combined(with: .offset(y: 12)))
+                .padding(.leading, 12).padding(.bottom, 8).id("reply").transition(.opacity.combined(with: .offset(y: 12)))
             } else if friend, status == "asked", !simulated, let who = plan.message?.to {
                 // A real message went out from the person's own phone, so only they can see the answer.
                 Flow(spacing: 8) {

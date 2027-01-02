@@ -287,3 +287,21 @@ enum SourceIcon {
         }
     }
 }
+
+/// The sun coming up, just ahead of the day. The app icon is the same drawing.
+struct Logo: View {
+    var size: CGFloat
+    var body: some View {
+        Canvas { ctx, box in
+            let u = box.width / 100, sun = Color(hex: 0xFFB95E), pale = Color(hex: 0xFFE3BC), mid = CGPoint(x: 50 * u, y: 60 * u)
+            ctx.fill(Path(CGRect(origin: .zero, size: box)), with: .linearGradient(Gradient(colors: [Color(hex: 0x1B2A55), Color(hex: 0x3F4F92)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: box.height)))
+            func half(_ r: CGFloat) -> Path { Path { $0.addArc(center: mid, radius: r * u, startAngle: .degrees(180), endAngle: .degrees(360), clockwise: false) } }
+            ctx.fill(half(19), with: .color(sun))
+            ctx.stroke(half(30), with: .color(pale), style: .init(lineWidth: 5 * u, lineCap: .round))
+            for (y, w) in [(70.0, 65.0), (81.0, 34.0)] {
+                ctx.stroke(Path { $0.move(to: CGPoint(x: (50 - w / 2) * u, y: y * u)); $0.addLine(to: CGPoint(x: (50 + w / 2) * u, y: y * u)) }, with: .color(pale), style: .init(lineWidth: 5 * u, lineCap: .round))
+            }
+        }
+        .frame(width: size, height: size).clipShape(.rect(cornerRadius: size * 0.235)).accessibilityHidden(true)
+    }
+}

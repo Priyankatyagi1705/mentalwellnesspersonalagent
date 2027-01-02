@@ -8,12 +8,14 @@ Built for the Fly.io [Hack-mas](https://fly.io/hackmas/) 2026 by Priyanka Tyagi 
 
 ![Companion's screens](docs/mockups/app-screens.png)
 
+**[Watch the demo (3 minutes)](docs/video/companion-demo.mp4)**, recorded in the real app with the live agent.
+
 ## What it does
-1. **You choose what it reads.** One chat you import, your sleep, journal, calendar. Nothing is on until you turn it on.
+1. **You choose what it reads.** One chat, your sleep, journal, calendar, notes, music and places. Nothing is on until you turn it on.
 2. **It finds the pattern and shows its work.** "Sunday evenings look like your hardest time", with the dates and facts behind it. You can say "Not quite".
 3. **It prepares a few options.** A walk timed to the sunset, a note asking a friend to dinner, your own music. Pick any, or none.
 4. **It asks first.** Nothing is sent without a yes, and it never claims a friend is free. It asks them.
-5. **It stays close.** A nudge before each thing you chose, a check-in after, and you can talk to it any time. Never late at night, and never with names or feelings on your lock screen.
+5. **It stays close.** A nudge before each thing you chose, a check-in after, and you can leave it a voice note any time. Never late at night, and never with names or feelings on your lock screen.
 6. **It learns what helped,** and keeps that for next time. You can delete anything it knows.
 
 If someone sounds in danger, it stops everything else and shows real people to call. Companion is not medical care. In the US, call or text 988 if you need support, or 911 if you are in danger.
@@ -52,5 +54,5 @@ Riya, Sam, Maya and their messages are made up. Maya's reply is simulated and ma
 |---|---|
 | `ios/` | The iPhone app. Every scene and character is drawn in code. |
 | `agent/` | The agent that runs on the Sprite. |
-| `docs/` | `CONTRACT.md` is what the app and agent say to each other. Also early mockups and a concept video, both from before the app looked like this. |
+| `docs/` | `CONTRACT.md` is what the app and agent say to each other. Also the demo video, plus early mockups and a concept video from before the app looked like this. |
 | `tools/` | Builds a Mac preview without Xcode, runs the app checks, takes screenshots. |

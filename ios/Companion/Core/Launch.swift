@@ -15,6 +15,8 @@ struct Launch: Sendable {
     var mute = false
     /// A spoken clip to use where the microphone would be, so a filmed run never records the room.
     var sayClip: String?
+    /// Shows where the screen is touched, for filming.
+    var touches = false
     /// Multiplies every wait in the recording and in autoplay.
     var pace = 1.0
 
@@ -33,6 +35,7 @@ struct Launch: Sendable {
         mute = args.contains("-mute")
         fresh = args.contains("-fresh")
         sayClip = value("-sayClip")
+        touches = args.contains("-touches")
         if let p = value("-pace").flatMap(Double.init), p > 0 { pace = p }
         demoNotify = value("-demoNotify").flatMap(Double.init)
     }

@@ -66,6 +66,12 @@ final class LiveAgent: AgentClient, @unchecked Sendable {
 
     func health() async throws -> Health { try await call("GET", "/healthz", timeout: 10) }
 
+    func activity() async throws -> [Deed] {
+        struct Log: Decodable { var events: [Deed] }
+        let log: Log = try await call("GET", "/v1/trace", timeout: 10)
+        return log.events
+    }
+
     func startSession(name: String, topic: String, now: Date) async throws {
         struct Reply: Decodable { var sessionId: String }
         var body: [String: Any] = ["name": name, "topic": topic, "timezone": TimeZone.current.identifier, "now": Week.iso(now)]

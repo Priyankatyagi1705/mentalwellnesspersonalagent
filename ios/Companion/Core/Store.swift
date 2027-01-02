@@ -15,6 +15,10 @@ enum SourceKind: String, CaseIterable, Identifiable, Codable {
     var stage: Stage = .welcome
     var name = ""
     var topic = ""
+    /// What they chose to add about it, in their own words.
+    var told = ""
+    /// The last voice note left on Home, and when.
+    var note: (text: String, at: Date)?
     var connected: Set<SourceKind> = []
     var importedChat: String?
     var signals = Signals()
@@ -107,6 +111,7 @@ enum SourceKind: String, CaseIterable, Identifiable, Codable {
 /// Implemented by LiveAgent (the Sprite) and RecordedAgent (bundled fixture).
 protocol AgentClient: Sendable {
     func health() async throws -> Health
+    func activity() async throws -> [Deed]
     func startSession(name: String, topic: String, now: Date) async throws
     func send(_ signals: Signals) async throws
     func understand() -> AsyncThrowingStream<AgentEvent, Error>

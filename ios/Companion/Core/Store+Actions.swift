@@ -10,6 +10,7 @@ extension Store {
     /// Welcome finished: start the session.
     func begin() async {
         problem = nil
+        voice.stopPlaying()
         name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty, sampleMode { name = "Riya" }
         startSetup()                    // wakes the Sprite while the person looks around
@@ -319,7 +320,10 @@ extension Store {
     private func dropLocally(_ m: Memory) {
         // Ids look like "source:sleep" or "helps:abc".
         let ref = m.id.split(separator: ":", maxSplits: 1).last.map(String.init) ?? m.id
-        var planGone = false
+        var planGone = false, resend = false
+        // Their own spoken words, wherever this phone still holds them.
+        if !told.isEmpty, (m.title + m.detail).contains(told) || ref.hasSuffix("notes") { told = ""; resend = true }
+        if let n = note, (m.title + m.detail).contains(n.text) { note = nil }
         switch m.kind {
         case "pattern": insight = nil; planGone = true
         case "source":
@@ -344,7 +348,7 @@ extension Store {
             plan = nil; planPreparedBy = nil; picked = []; messageStatus = .none; reply = nil
             notifier.cancel()
         }
-        signalsSent = signals
+        signalsSent = resend ? nil : signals
         if insight == nil { Snapshot.delete() }
     }
 
@@ -364,7 +368,7 @@ extension Store {
         // The trusted person's number, and anything else a screen kept.
         UserDefaults.standard.removeObject(forKey: "trustedPhone")
         if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
-        name = ""; topic = ""; connected = []; importedChat = nil; signals = Signals(); steps = []; insight = nil; plan = nil
+        name = ""; topic = ""; told = ""; note = nil; connected = []; importedChat = nil; signals = Signals(); steps = []; insight = nil; plan = nil
         planPreparedBy = nil; picked = []; wantsSpace = false; messageStatus = .none; reply = nil; memories = []; learned = []; feeling = nil
         heard = ""; said = ""; talk = .idle; setup = nil; signalsSent = nil; picksSent = nil; confirming = nil; outgoing = nil
         offline = agent is RecordedAgent
@@ -417,10 +421,18 @@ extension Store {
     /// The clip given with `-sayClip`, for filming.
     private var standIn: Data? {
         #if DEBUG
-        options.sayClip.flatMap { try? Data(contentsOf: URL(filePath: $0)) }
+        // Three clips, split by commas: the first hello, the voice note on Home, and everywhere else.
+        options.sayClip.flatMap { let c = $0.split(separator: ","); return (stage == .welcome ? c.first : stage == .home ? c[c.count / 2] : c.last).flatMap { try? Data(contentsOf: URL(filePath: String($0))) } }
         #else
         nil
         #endif
+    }
+
+    /// Throws the recording away. Nothing is sent.
+    func cancelTalking() {
+        guard talk == .listening else { return }
+        talkID = UUID(); level = 0; talk = .idle
+        voice.stopPlaying(); _ = voice.finishRecording()
     }
 
     func stopTalking() async {
@@ -460,7 +472,7 @@ extension Store {
                     case "heard":
                         heard = e.text ?? heard
                         if SafetyWords.found(in: heard) { showSafety(nil); return nil }
-                    case "reply": said = e.text ?? ""; link = e.audioUrl
+                    case "reply": said = Words.spoken(e.text ?? ""); link = e.audioUrl
                     default: try handle(e)
                     }
                     if stage == .safety { return nil }
@@ -565,7 +577,11 @@ extension Store {
         }
     }
 
-    private func setPlan(_ p: Plan) {
+    private func setPlan(_ plain: Plan) {
+        var p = plain
+        if let note = p.message { p.message = DraftMessage(to: note.to, text: Words.spoken(note.text)) }
+        p.intro = Words.spoken(p.intro)
+        for i in p.items.indices { p.items[i].title = Words.spoken(p.items[i].title); p.items[i].detail = Words.spoken(p.items[i].detail) }
         plan = p
         picked = picked.intersection(p.items.map(\.id))
         if !wantsSpace { notifier.schedule(p, demoAfter: options.demoNotify) }
@@ -589,6 +605,15 @@ extension Store {
         else { Task { _ = try? await agent.health() }; return }
         setup = Task { try await agent.startSession(name: name, topic: topic, now: now) }
     }
+    /// They went back and picked something else, so the session has to start over with that.
+    func setTopic(_ new: String) {
+        guard new != topic else { return }
+        topic = new; told = ""; heard = ""; said = ""; setup = nil
+        if let live = agent as? LiveAgent, live.sessionId != nil {
+            let old = live
+            setup = Task { [name, now] in try? await old.forgetEverything(); try await old.startSession(name: name, topic: new, now: now) }
+        }
+    }
     /// Session open and the latest signals delivered.
     private func ready() async throws {
         if setup == nil {
@@ -598,8 +623,11 @@ extension Store {
         }
         do { try await setup?.value } catch { setup = nil; throw error }
         // Nothing local after a relaunch: the Sprite already has it.
-        guard signalsSent != signals, signals != Signals() else { return }
-        let sending = signals
+        guard signals != Signals() else { return }
+        var sending = signals
+        // What they told it at the start travels with everything else, so it can be used and deleted the same way.
+        if !told.isEmpty { sending.notes.append(JournalEntry(id: "told-first", at: now, text: told)) }
+        guard signalsSent.map({ $0.ignoringTimes != sending.ignoringTimes }) ?? true else { return }
         try await agent.send(sending)
         signalsSent = sending
     }

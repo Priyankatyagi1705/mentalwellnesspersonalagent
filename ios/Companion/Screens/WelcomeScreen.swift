@@ -4,11 +4,12 @@ import SwiftUI
 @MainActor struct WelcomeScreen: View {
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var still
-    enum Beat: Int { case asleep, name, hard, enough }
+    enum Beat: Int { case asleep, name, hard, more }
     @State private var beat: Beat = .asleep
     @State private var name = ""
     @State private var topic: String?
-    @State private var ready = false
+    @State private var typed = ""
+    @FocusState private var writing: Bool
     @FocusState private var typing: Bool
     @Namespace private var space
 
@@ -16,11 +17,10 @@ import SwiftUI
 
     var body: some View {
         GeometryReader { geo in
-            let tight = geo.size.height < 640 || typing
+            let tight = geo.size.height < 640 || typing || writing
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Image(systemName: "leaf.fill").font(.system(size: 28, weight: .medium)).foregroundStyle(Ink.onPeach)
-                        .frame(width: 60, height: 60).background(Ink.peach, in: .rect(cornerRadius: 15)).accessibilityHidden(true)
+                    Logo(size: 64)
                         .padding(.top, tight ? 24 : geo.size.height * 0.14)
                     words.padding(.top, tight ? 18 : 30)
                     Spacer(minLength: 24)
@@ -41,6 +41,8 @@ import SwiftUI
             withAnimation(.settle) { name = new }
             Task { try? await Task.sleep(for: .seconds(0.7)); giveName() }
         }
+        // Spoken or typed, their words show up here and travel with everything else.
+        .onChange(of: store.heard) { _, words in if beat == .more, !words.isEmpty { withAnimation(.settle) { store.told = words } } }
         .onChange(of: store.topic) { _, new in if !new.isEmpty, new != topic { choose(new) } }
     }
 
@@ -61,14 +63,35 @@ import SwiftUI
                     }
                 }
                 .padding(.top, 24)
-            case .enough:
+            case .more:
                 if let topic {
-                    Chip(title: topic, selected: true) { withAnimation(.settle) { beat = .hard } }
+                    Chip(title: topic, selected: true) { store.told = ""; withAnimation(.settle) { beat = .hard } }
                         .matchedGeometryEffect(id: topic, in: space)
                         .accessibilityHint("Choose something else")
                         .padding(.bottom, 20)
                 }
-                Spoken(text: "That's enough for now. You don't have to explain it.", delay: 0.35).font(.hero)
+                Spoken(text: store.told.isEmpty ? "Want to tell me more?" : "Thank you for telling me.", delay: 0.2).font(.hero).id(store.told.isEmpty)
+                if store.told.isEmpty {
+                    Text("It helps me understand why it's hard. Say as much or as little as you like.")
+                        .font(.copy).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
+                    TalkButton().padding(.top, 26).reveal(0.4)
+                    HStack(spacing: 10) {
+                        TextField("", text: $typed, prompt: Text("Or type it here").foregroundStyle(Ink.faint), axis: .vertical)
+                            .textFieldStyle(.plain).font(.copy).lineLimit(1...4).focused($writing).accessibilityLabel("Type it here")
+                        if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                            Button { let words = typed; writing = false; typed = ""; Task { await store.say(words) } } label: {
+                                Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(Ink.peach)
+                            }
+                            .buttonStyle(.plain).accessibilityLabel("Send")
+                        }
+                    }
+                    .padding(.horizontal, 18).frame(minHeight: 56).background(Ink.card, in: .rect(cornerRadius: 16)).padding(.top, 12).reveal(0.5)
+                } else {
+                    Text("\u{201C}\(store.told)\u{201D}").font(.journal).lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                        .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Ink.card, in: .rect(cornerRadius: 16)).padding(.top, 18)
+                    SaidNote().padding(.top, 14)
+                }
             }
         }
         .transition(.opacity)
@@ -91,13 +114,11 @@ import SwiftUI
         case .asleep, .hard: EmptyView()
         case .name:
             if !clean.isEmpty { PrimaryButton(title: "That's me", action: giveName).transition(.opacity.combined(with: .move(edge: .bottom))) }
-        case .enough:
+        case .more:
             VStack(spacing: 12) {
-                ProblemNote { await start() }
-                if ready {
-                    PrimaryButton(title: "Let's go", busy: store.working) { Task { await start() } }
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
+                ProblemNote(retryTitle: "Okay") {}
+                if !store.told.isEmpty { PrimaryButton(title: "Continue", busy: store.working) { Task { await start() } } }
+                else if store.talk == .idle || store.talk == .denied { QuietButton(title: "Skip for now") { Task { await start() } } }
             }
         }
     }
@@ -106,7 +127,7 @@ import SwiftUI
 
     private func wake() async {
         guard beat == .asleep else { return }
-        if !store.topic.isEmpty { topic = store.topic; beat = .enough; ready = true; return }
+        if !store.topic.isEmpty { topic = store.topic; beat = .more; return }
         if !store.name.isEmpty { beat = .hard; return }
         try? await Task.sleep(for: .seconds(still ? 0.1 : 0.9))
         withAnimation(.spring(response: 0.7, dampingFraction: 0.65)) { beat = .name }
@@ -120,13 +141,9 @@ import SwiftUI
         withAnimation(.settle) { beat = .hard }
     }
     private func choose(_ t: String) {
-        store.topic = t; topic = t; ready = false
+        store.setTopic(t); topic = t
         Haptic.soft()
-        withAnimation(.settle) { beat = .enough }
-        Task {
-            try? await Task.sleep(for: .seconds(still ? 0.2 : 1.4))
-            withAnimation(.settle) { ready = true }
-        }
+        withAnimation(.settle) { beat = .more }
     }
     private func start() async {
         await store.begin()

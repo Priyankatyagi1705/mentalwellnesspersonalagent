@@ -131,39 +131,85 @@ import SwiftUI
     }
 }
 
-/// For the judges: who does what, and whether it is live right now.
+/// Who does what, whether it is live, and the last thing it really did.
 @MainActor struct MadeWithSheet: View {
     @Environment(Store.self) private var store
     @State private var health: Health?
+    @State private var deeds: [Deed] = []
     @State private var checked = false
-    private let partners: [(key: String, name: String, job: String)] = [
-        ("fly", "Fly.io Sprites", "Where the agent lives and wakes up"), ("openrouter", "OpenRouter", "The thinking"),
-        ("deepgram", "Deepgram", "Listening and speaking"), ("pinecone", "Pinecone", "Finding nights like this one"),
-        ("box", "Box", "Your own copy"), ("workos", "WorkOS", "Sign in"), ("sky", "Open-Meteo", "Sunset and clouds"),
+    @State private var shown = 0
+    private struct Partner { var key: String; var name: String; var icon: String; var job: String }
+    private let all: [Partner] = [
+        .init(key: "fly", name: "Fly.io Sprite", icon: "server.rack", job: "Your agent's own computer. It keeps working when the app is closed."),
+        .init(key: "openrouter", name: "OpenRouter", icon: "brain", job: "Thinks: finds the pattern and plans ahead."),
+        .init(key: "deepgram", name: "Deepgram", icon: "waveform", job: "Hears your voice notes and talks back."),
+        .init(key: "pinecone", name: "Pinecone", icon: "clock.arrow.circlepath", job: "Remembers past nights that felt like this one."),
+        .init(key: "sky", name: "Open-Meteo", icon: "sunset", job: "Checks the sky before suggesting a walk."),
+        .init(key: "box", name: "Box", icon: "archivebox", job: "Keeps your own copy, only when you ask."),
+        .init(key: "workos", name: "WorkOS", icon: "person.badge.key", job: "Signs you in."),
     ]
+    /// Anything switched off is left out, not shown as a promise.
+    private var partners: [Partner] { all.filter { health == nil ? $0.key != "workos" : status($0.key) != "Off" } }
+
     var body: some View {
         SheetBody {
             Text("How Companion works").font(.title).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
-                ForEach(partners, id: \.key) { p in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) { Text(p.name).font(.lead); Text(p.job).font(.small).foregroundStyle(Ink.soft) }
+                ForEach(Array(partners.enumerated()), id: \.element.key) { i, p in
+                    let s = i < shown || !checked || health == nil ? status(p.key) : "Checking"
+                    HStack(alignment: .top, spacing: 14) {
+                        Image(systemName: p.icon).font(.system(size: 17)).foregroundStyle(Ink.peachText).frame(width: 26, height: 24)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name).font(.copy.weight(.semibold))
+                            Text(p.job).font(.small).foregroundStyle(Ink.soft)
+                            if s == "Live", let did = did(p.key) { Text(did).font(.small.weight(.medium)).foregroundStyle(Ink.peachText).transition(.opacity) }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        let s = status(p.key)
-                        Text(s).font(.copy.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 34)
-                            .background(s == "Live" ? Ink.leaf : Ink.raised, in: .capsule)
+                        HStack(spacing: 6) {
+                            if s == "Live" { Image(systemName: "checkmark.circle.fill").font(.system(size: 15)).foregroundStyle(Ink.peachText) }
+                            Text(s).font(.small.weight(.semibold)).foregroundStyle(s == "Live" ? Ink.peachText : Ink.soft)
+                        }
+                        .frame(minHeight: 24)
                     }
-                    .padding(.vertical, 10).accessibilityElement(children: .combine)
+                    .padding(.vertical, 11).accessibilityElement(children: .combine)
+                    if p.key != partners.last?.key { Rectangle().fill(Ink.line.opacity(0.7)).frame(height: 1).padding(.leading, 40) }
                 }
             }
-            .padding(.top, 14)
-            Text("Local means a built-in stand-in is doing that job.").font(.small).foregroundStyle(Ink.soft).padding(.top, 12)
+            .padding(.top, 10)
+            if partners.contains(where: { status($0.key) == "Local" }) {
+                Text("Local means a built-in stand-in is doing that job.").font(.small).foregroundStyle(Ink.soft).padding(.top, 12)
+            }
         }
-        .task { health = await store.checkHealth(); checked = true }
+        .task {
+            async let h = store.checkHealth(), d = store.recentActivity()
+            (health, deeds) = await (h, d); checked = true
+            for _ in all { try? await Task.sleep(for: .seconds(0.45)); withAnimation(.settle) { shown += 1 } }
+        }
     }
     private func status(_ key: String) -> String {
         guard let health else { return checked ? "Offline" : "Checking" }
         if key == "fly" { return health.sprite == nil ? "Local" : "Live" }
         return (health.partners?[key] ?? "off").capitalized
+    }
+    /// From the agent's own log, so it can only say what happened.
+    private func did(_ key: String) -> String? {
+        if key == "fly" {
+            let n = deeds.filter { $0.partner == "sprite" }.count
+            return n > 0 ? "Just ran \(n) steps there" : nil
+        }
+        let mine = deeds.filter { $0.partner == (key == "sky" ? "open-meteo" : key) && $0.status == "live" && $0.ok != false }
+        guard let last = mine.first else { return nil }
+        let took = last.ms.map { ", in \(String(format: "%.1f", max(0.1, Double($0) / 1000))) seconds" } ?? ""
+        switch key {
+        case "openrouter": return "Just thought \(mine.count) \(mine.count == 1 ? "time" : "times")"
+        case "deepgram":
+            guard let heard = mine.first(where: { $0.tool == "listen" }) else { return "Just spoke\(took)" }
+            return "Just understood your voice" + (heard.ms.map { ", in \(String(format: "%.1f", max(0.1, Double($0) / 1000))) seconds" } ?? "")
+        case "pinecone": return "Just searched your moments\(took)"
+        case "sky": return "Just checked the forecast\(took)"
+        case "box": return "Just saved your copy\(took)"
+        default: return nil
+        }
     }
 }

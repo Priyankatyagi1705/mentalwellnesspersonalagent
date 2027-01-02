@@ -80,12 +80,12 @@ import SwiftUI
     var copy: Keepsake
     var body: some View {
         SheetBody {
-            Text(copy.title).font(.title).accessibilityAddTraits(.isHeader)
+            Text(Words.spoken(copy.title)).font(.title).accessibilityAddTraits(.isHeader)
             Label(copy.savedTo == "box" ? "Saved to your Box" : "Kept with your Companion data. Box isn't connected.",
                   systemImage: copy.savedTo == "box" ? "checkmark.circle.fill" : "tray.fill")
                 .font(.copy).foregroundStyle(Ink.soft).padding(.top, 8)
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(copy.markdown.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.enumerated()), id: \.offset) { _, l in line(l) }
+                ForEach(Array(copy.markdown.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && $0.trimmingCharacters(in: CharacterSet(charactersIn: "# ")) != copy.title }.enumerated()), id: \.offset) { _, l in line(l) }
             }
             .foregroundStyle(Ink.paperInk)
             .frame(maxWidth: .infinity, alignment: .leading)

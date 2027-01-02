@@ -80,6 +80,7 @@ final class RecordedAgent: AgentClient, @unchecked Sendable {
     // MARK: AgentClient
 
     func health() async throws -> Health { Health(ok: true) }
+    func activity() async throws -> [Deed] { [] }
     func startSession(name: String, topic: String, now: Date) async throws {}
     func send(_ signals: Signals) async throws { lock.withLock { self.signals = signals } }
 

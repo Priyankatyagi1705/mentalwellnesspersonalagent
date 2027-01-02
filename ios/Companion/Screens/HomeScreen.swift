@@ -183,8 +183,13 @@ import Charts
                     Image(systemName: "mic.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(Ink.onPeach)
                         .frame(width: 42, height: 42).background(Ink.peach, in: .circle)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("How's today going?").font(.lead)
-                        Text("Say it out loud. Ten seconds is enough.").font(.small).foregroundStyle(Ink.soft)
+                        if let note = store.note {
+                            Text("\u{201C}\(note.text)\u{201D}").font(.journal).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                            Text("Your voice note, \(When.time(note.at)). Tap to add another.").font(.small).foregroundStyle(Ink.soft)
+                        } else {
+                            Text("How's today going?").font(.lead)
+                            Text("Leave a voice note. Ten seconds is enough.").font(.small).foregroundStyle(Ink.soft)
+                        }
                     }
                     .multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -377,10 +382,13 @@ import Charts
     @Environment(Store.self) private var store
     @Environment(\.accessibilityReduceMotion) private var still
     var close: () -> Void
-    enum Beat { case listening, got, typing }
-    @State private var beat: Beat = .listening
+    enum Beat { case ready, listening, got, typing }
+    @State private var beat: Beat = .ready
+    @State private var pressedAt: Date?
+    @State private var latched = false      // started with a quick tap, so letting go does not stop it
+    @State private var opening: Task<Void, Never>?
+    @State private var limit: Task<Void, Never>?
     @State private var start = Date()
-    @State private var ended = Date()
     @State private var text = ""
     @FocusState private var focused: Bool
     let length: Double
@@ -395,7 +403,7 @@ import Charts
             }
             .padding(.horizontal, 10)
             Spacer(minLength: 8)
-            Text(beat == .got ? "Got it. \(When.time(ended))" : beat == .typing ? "Type it instead" : "I'm listening").font(.hero).contentTransition(.opacity)
+            Text(title).font(.hero).contentTransition(.opacity)
                 .accessibilityAddTraits(.isHeader)
             Text(line).font(beat == .got && !store.heard.isEmpty ? .journal : .lead).foregroundStyle(beat == .got ? Ink.cream : Ink.soft).multilineTextAlignment(.center)
                 .frame(maxWidth: 320, minHeight: 84, alignment: .top).padding(.top, 10)
@@ -411,19 +419,29 @@ import Charts
         .foregroundStyle(Ink.cream)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { DayBackground().ignoresSafeArea() }
-        .task { await listen() }
+        .onDisappear { limit?.cancel() }
         .onChange(of: store.talk) { old, t in
             if t == .denied { withAnimation(.settle) { beat = .typing } }
             else if old == .listening, beat == .listening { withAnimation(.settle) { beat = .got }; Haptic.success() }
         }
+        .onChange(of: store.heard) { _, words in if beat == .got, !words.isEmpty { store.note = (words, store.now) } }
         .animation(.settle, value: store.said)
     }
 
+    private var title: String {
+        switch beat {
+        case .ready: "How's today going?"
+        case .listening: "I'm listening"
+        case .got: "Got it. \(When.time(store.now))"
+        case .typing: "Type it instead"
+        }
+    }
     private var line: String {
         switch beat {
-        case .typing: "I can't use the microphone right now."
+        case .ready: "Press and hold to leave a voice note. Ten seconds is enough."
+        case .typing: store.talk == .denied ? "I can't use the microphone right now." : "A few words are enough."
         case .got: store.heard
-        case .listening: store.heard.isEmpty ? "Ten seconds. No advice back." : store.heard
+        case .listening: latched ? "Tap when you're done." : "Let go when you're done."
         }
     }
     private var ring: some View {
@@ -438,11 +456,19 @@ import Charts
                 }
                 .overlay { Circle().trim(from: 0, to: k).stroke(Ink.peach, style: .init(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)) }
         }
-        .accessibilityHidden(true)
+        .scaleEffect(pressedAt != nil && !still ? 0.95 : 1).animation(.spring(response: 0.3, dampingFraction: 0.6), value: pressedAt)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { _ in if pressedAt == nil { down() } }.onEnded { _ in up() })
+        .allowsHitTesting(beat == .ready || beat == .listening)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(beat == .listening ? "Stop and send" : "Leave a voice note").accessibilityAddTraits(.isButton)
+        .accessibilityHidden(beat == .got || beat == .typing)
+        .accessibilityAction { if beat == .ready { latched = true; listen() } else { Task { await finish() } } }
     }
     @ViewBuilder private var controls: some View {
         switch beat {
-        case .listening: PrimaryButton(title: "That's all") { Task { await finish() } }
+        case .ready: QuietButton(title: "Type it instead") { withAnimation(.settle) { beat = .typing } }
+        case .listening: QuietButton(title: "Cancel", action: leave)
         case .got: PrimaryButton(title: store.lateHour ? "Good night" : "Done", action: close)
         case .typing:
             VStack(spacing: 14) {
@@ -458,22 +484,39 @@ import Charts
             }
         }
     }
-    private func listen() async {
-        if store.talk != .listening { await store.startTalking() }
-        guard store.talk != .denied else { beat = .typing; return }
+    // Hold and let go, or tap once to start and once to send.
+    private func down() {
+        pressedAt = Date()
+        if beat == .ready { listen() }
+    }
+    private func up() {
+        let held = pressedAt.map { Date().timeIntervalSince($0) } ?? 0
+        pressedAt = nil
+        guard beat == .listening else { return }
+        if latched { Task { await finish() } } else if held < 0.35 { latched = true } else { Task { await finish() } }
+    }
+    private func listen() {
+        guard beat == .ready else { return }
+        Haptic.soft()
         start = Date()
-        try? await Task.sleep(for: .seconds(length))
-        if !Task.isCancelled { await finish() }
+        withAnimation(.settle) { beat = .listening }
+        opening = Task { await store.startTalking(); if store.talk == .denied { beat = .typing } }
+        limit = Task { try? await Task.sleep(for: .seconds(length)); if !Task.isCancelled { await finish() } }
     }
     private func finish() async {
         guard beat == .listening else { return }
-        ended = Date()
+        limit?.cancel()
+        // Let the microphone finish opening first, so a quick release still closes it.
+        await opening?.value
+        guard beat == .listening else { return }
         withAnimation(.settle) { beat = .got }
         Haptic.success()
         await store.stopTalking()
     }
+    /// Leaving without letting go sends nothing.
     private func leave() {
-        if beat == .listening { Task { await store.stopTalking() } }
+        limit?.cancel()
+        if beat == .listening { store.cancelTalking() }
         close()
     }
 }
